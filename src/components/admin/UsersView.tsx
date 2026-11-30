@@ -6,7 +6,7 @@ import type { AdminDirectory, AdminInvitation, AdminPerson } from "@/lib/db/admi
 import type { WorkTrackRole } from "@/lib/auth/identity";
 import { PersonSheet } from "./PersonSheet";
 import { InviteSheet } from "./InviteSheet";
-import { Avatar, Confirm, Feedback, OrgTag, PageHeader, SearchBox, Segments, StatusTag, useDirectory, type Act } from "./shared";
+import { Avatar, Confirm, Feedback, PageHeader, SearchBox, Segments, StatusTag, useDirectory, type Act } from "./shared";
 
 export const ROLE_LABELS: Record<WorkTrackRole, string> = { staff: "Staff", hr: "HR", chairman: "Chairman" };
 
@@ -18,9 +18,6 @@ const FILTERS = {
   everyone: { label: "Everyone", test: () => true },
 };
 
-/** How many client tags a row shows before counting the rest. */
-const SHOWN = 3;
-
 export function UsersView() {
   const { data, loadError, busy, act, reload } = useDirectory();
   const [tab, setTab] = useState<"people" | "invitations">("people");
@@ -30,7 +27,6 @@ export function UsersView() {
   const [inviting, setInviting] = useState(false);
 
   const departmentName = (id: string | null) => data?.departments.find((d) => d.id === id)?.name;
-  const clientName = (id: string) => data?.organisations.find((o) => o.id === id)?.name ?? "";
   const term = search.trim().toLowerCase();
   const people = (data?.people ?? []).filter(
     (p) => FILTERS[filter].test(p) && (!term || `${p.name} ${p.jobTitle} ${departmentName(p.departmentId) ?? ""}`.toLowerCase().includes(term))
@@ -49,7 +45,7 @@ export function UsersView() {
 
   return (
     <>
-      <PageHeader title="Users" lead="Who can sign in, what they can do, and which clients they can report work for.">
+      <PageHeader title="Users" lead="Who can sign in and what they can do.">
         <button type="button" className="wa-button wa-button--primary" onClick={() => setInviting(true)} disabled={!data}>
           <MailPlus size={16} aria-hidden="true" /> Invite person
         </button>
@@ -84,7 +80,6 @@ export function UsersView() {
                       <th scope="col">Name</th>
                       <th scope="col">Department</th>
                       <th scope="col">Access</th>
-                      <th scope="col">Clients</th>
                       <th scope="col">Status</th>
                       <th scope="col"><span className="wa-sr">Actions</span></th>
                     </tr>
@@ -112,14 +107,6 @@ export function UsersView() {
                             {p.isOwner ? <span className="wa-tag wa-tag--solid">Owner</span> : p.administrator ? <span className="wa-tag wa-tag--solid">Administrator</span> : null}
                             {!p.membershipId ? <span className="wa-sub">No sign-in</span> : null}
                           </span>
-                        </td>
-                        <td data-label="Clients" data-empty={!p.clientIds.length}>
-                          {p.clientIds.length ? (
-                            <span className="wa-tags" title={p.clientIds.map(clientName).join(", ")}>
-                              {p.clientIds.slice(0, SHOWN).map((id) => <OrgTag key={id} id={id} name={clientName(id)} />)}
-                              {p.clientIds.length > SHOWN ? <span className="wa-sub">+{p.clientIds.length - SHOWN} more</span> : null}
-                            </span>
-                          ) : null}
                         </td>
                         <td data-label="Status"><StatusTag status={p.isActive ? "active" : "inactive"} /></td>
                         <td className="wa-end">
@@ -169,7 +156,7 @@ function Invitations({ data, busy, act }: { data: AdminDirectory; busy: boolean;
           <tr>
             <th scope="col">Invited</th>
             <th scope="col">Role</th>
-            <th scope="col">Department and clients</th>
+            <th scope="col">Department</th>
             <th scope="col">Status</th>
             <th scope="col"><span className="wa-sr">Actions</span></th>
           </tr>
@@ -189,12 +176,7 @@ function Invitations({ data, busy, act }: { data: AdminDirectory; busy: boolean;
                   </span>
                 </th>
                 <td data-label="Role">{ROLE_LABELS[invite.role as WorkTrackRole] ?? invite.role}</td>
-                <td data-label="Department and clients" data-empty={!department && !invite.clientIds.length}>
-                  {department ? <span className="wa-block">{department}</span> : null}
-                  <span className="wa-tags">
-                    {invite.clientIds.map((id) => <OrgTag key={id} id={id} name={data.organisations.find((o) => o.id === id)?.name ?? ""} />)}
-                  </span>
-                </td>
+                <td data-label="Department" data-empty={!department}>{department}</td>
                 <td data-label="Status">
                   <span className={`wa-tag wa-tag--${INVITATION_TONE[invite.status]}`}>{invite.status[0].toUpperCase() + invite.status.slice(1)}</span>
                 </td>

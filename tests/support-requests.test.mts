@@ -356,10 +356,10 @@ test("a request can name a project or service the person may report against", as
   assert.equal((await row(sent.complaintId!)).service_id, id(41));
   const shown = (await list("?view=mine")).complaints!.find((r) => r.id === sent.complaintId)!;
   assert.deepEqual(shown.relatedService, { name: "Made-up Rollout", organisationName: "Made-up Client" });
+  as("other");
+  assert.equal((await submit({ ...request(), serviceId: id(41) })).status, 200, "every staff member may name any client's service");
   const count = await total("complaints");
   for (const serviceId of ["nonsense", id(999)]) assert.equal((await submit({ ...request(), serviceId })).status, 400);
-  as("other");
-  assert.equal((await submit({ ...request(), serviceId: id(41) })).status, 400, "someone without access to the client");
   assert.equal(await total("complaints"), count);
   as("me");
   const plain = await submit({ ...request(), serviceId: "" });

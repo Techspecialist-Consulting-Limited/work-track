@@ -20,10 +20,8 @@ export function InviteSheet({ data, busy, act, onClose }: {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"staff" | "hr">("staff");
   const [departmentId, setDepartmentId] = useState("");
-  const [clientIds, setClientIds] = useState<string[]>([]);
   const [result, setResult] = useState<AdminReply | null>(null);
   const [copied, setCopied] = useState(false);
-  const clients = data.organisations.filter((o) => o.kind === "client" && o.status === "active");
   const link = result?.inviteToken ? `${window.location.origin}/invite/${result.inviteToken}` : null;
 
   return (
@@ -56,7 +54,7 @@ export function InviteSheet({ data, busy, act, onClose }: {
           className="wa-form wa-section"
           onSubmit={async (event) => {
             event.preventDefault();
-            const reply = await act("createInvitation", { email, role, departmentId: departmentId || null, clientOrganisationIds: clientIds }, "Invitation created.");
+            const reply = await act("createInvitation", { email, role, departmentId: departmentId || null }, "Invitation created.");
             if (reply.ok) setResult(reply);
           }}
         >
@@ -82,20 +80,6 @@ export function InviteSheet({ data, busy, act, onClose }: {
               {data.departments.filter((d) => d.isActive).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </label>
-          {clients.length ? (
-            <fieldset className="wa-choices">
-              <legend>Client access (optional)</legend>
-              <div className="wa-choices__grid">
-                {clients.map((o) => (
-                  <label key={o.id} className="wa-choice">
-                    <input type="checkbox" checked={clientIds.includes(o.id)}
-                      onChange={(e) => setClientIds(e.target.checked ? [...clientIds, o.id] : clientIds.filter((id) => id !== o.id))} />
-                    <span>{o.name}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          ) : null}
           <div className="wa-actions wa-actions--end">
             <button type="button" className="wa-button" onClick={onClose}>Cancel</button>
             <button type="submit" className="wa-button wa-button--primary" disabled={busy || !email.trim()}>
