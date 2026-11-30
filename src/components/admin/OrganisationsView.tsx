@@ -9,8 +9,6 @@ import { Confirm, Feedback, NameForm, OrgMark, PageHeader, plural, SearchBox, Se
 const kindLabel = (o: AdminOrganisation) => (o.isInternal ? "Internal" : o.kind === "client" ? "Client" : "Employer");
 const TYPE_LABELS: Record<ServiceType, string> = { project: "Project", service: "Service" };
 const current = (o: AdminOrganisation) => o.services.filter((s) => s.status !== "archived");
-const whoReports = (o: AdminOrganisation) =>
-  o.isInternal ? "Everyone" : o.kind === "client" ? plural(o.peopleWithAccess, "person", "people") : "Not offered";
 
 export function OrganisationsView() {
   const { data, loadError, busy, act, reload } = useDirectory();
@@ -53,7 +51,6 @@ export function OrganisationsView() {
                   <tr>
                     <th scope="col">Organisation</th>
                     <th scope="col">Projects and services</th>
-                    <th scope="col">Who can report</th>
                     <th scope="col">Status</th>
                     <th scope="col"><span className="wa-sr">Actions</span></th>
                   </tr>
@@ -82,7 +79,6 @@ export function OrganisationsView() {
                             </>
                           ) : <span className="wa-tag wa-tag--inactive">None added yet</span>}
                         </td>
-                        <td data-label="Who can report">{whoReports(o)}</td>
                         <td data-label="Status"><StatusTag status={o.status} /></td>
                         <td className="wa-end">
                           <button type="button" className="wa-button wa-button--small" aria-label={`Manage ${o.name}`}
@@ -178,11 +174,9 @@ function OrganisationWindow({ organisation, busy, act, onClose }: { organisation
           <div className="wa-section wa-about">
             {organisation.description ? <p>{organisation.description}</p> : null}
             <p className="wa-hint">
-              {organisation.isInternal
-                ? "Everyone can report internal work."
-                : organisation.kind === "client"
-                  ? `${plural(organisation.peopleWithAccess, "person", "people")} can report work for this client. Change this under Users.`
-                  : "This employer is not offered when reporting work."}
+              {organisation.isInternal || organisation.kind === "client"
+                ? "Everyone can report work for this organisation."
+                : "This employer is not offered when reporting work."}
             </p>
           </div>
 

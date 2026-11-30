@@ -152,9 +152,12 @@ test("new work needs one of the four statuses", async () => {
   ok(await api.voidWorkEntryAction(me, value.id));
 });
 
-test("only authorised, matching and available projects and services are accepted", async () => {
+test("any client's matching and available project or service is accepted, and nothing else", async () => {
   const attempt = (organisationId: string, serviceId: string) => add(me, input(organisationId, serviceId, "07:00", "08:00"));
-  refused(await attempt(CLIENT_NO, S_NO), /not one of your clients/);
+  // No per-person access is needed: every staff member may report for every client.
+  const open = input(CLIENT_NO, S_NO, "07:00", "08:00");
+  ok(await add(me, open));
+  ok(await api.voidWorkEntryAction(me, open.id));
   refused(await attempt(CLIENT_A, S_B), /does not belong/);
   refused(await attempt(internal, S_A), /does not belong/);
   refused(await attempt(CLIENT_A, S_OFF), /not available/);
@@ -164,7 +167,6 @@ test("only authorised, matching and available projects and services are accepted
   await server.database.exec(`update organisations set is_active = false where id = '${CLIENT_B}'`);
   refused(await attempt(CLIENT_B, S_B), /not available/);
   await server.database.exec(`update organisations set is_active = true where id = '${CLIENT_B}'`);
-  refused(await add(other, input(CLIENT_B, S_B, "07:00", "08:00")), /not one of your clients/);
 });
 
 test("dates, times, location and links are checked on the server", async () => {
@@ -228,15 +230,15 @@ test("editing changes the entry without converting or duplicating it", async () 
 });
 
 test("an entry whose service is no longer available can be corrected but not stretched", async () => {
-  const value = input(CLIENT_B, S_B, "04:00", "05:00", { description: "Before access ended" });
+  const value = input(CLIENT_B, S_B, "04:00", "05:00", { description: "Before the client was switched off" });
   ok(await add(me, value));
-  ok(await api.setClientAccess(admin, { employeeId: ME, organisationId: CLIENT_B, allowed: false }));
-  refused(await add(me, input(CLIENT_B, S_B, "03:00", "04:00")), /not one of your clients/);
+  await server.database.exec(`update organisations set is_active = false where id = '${CLIENT_B}'`);
+  refused(await add(me, input(CLIENT_B, S_B, "03:00", "04:00")), /not available/);
   refused(await api.editWorkEntryAction(me, value.id, { ...value, endAt: at("06:00") }), /date and time/);
   ok(await api.editWorkEntryAction(me, value.id, { ...value, description: "Spelling corrected" }));
   assert.equal((await row(value.id)).description, "Spelling corrected");
   refused(await api.editWorkEntryAction(me, value.id, { ...value, serviceId: S_OLD, organisationId: CLIENT_A }), /not available/);
-  ok(await api.setClientAccess(admin, { employeeId: ME, organisationId: CLIENT_B, allowed: true }));
+  await server.database.exec(`update organisations set is_active = true where id = '${CLIENT_B}'`);
 });
 
 test("editing old records keeps their classification, gaps and stored hours", async () => {
@@ -284,7 +286,7 @@ test("a break records its minutes and never stands in the way of work", async ()
 test("staff see what they may report against, following administration", async () => {
   const options = async () => (await api.loadWorkLogDb({ employeeId: ME })).reporting!;
   let list = await options();
-  assert.deepEqual(list.map((o) => o.name).slice(1), ["Client A", "Client B"]);
+  assert.deepEqual(list.map((o) => o.name).slice(1), ["Client A", "Client B", "Not Mine"]);
   assert.equal(list[0].isInternal, true);
   assert.deepEqual(list[1].services.map((s) => s.name), ["IT Support", "Rollout"], "no inactive or archived services");
 
@@ -298,7 +300,7 @@ test("staff see what they may report against, following administration", async (
   ok(await api.setOrganisationStatus(admin, { organisationId: empty.id, status: "inactive" }));
   assert.ok(!(await options()).some((o) => o.id === empty.id));
   list = await options();
-  assert.ok(!list.some((o) => o.name === "Not Mine"));
+  assert.ok(list.some((o) => o.name === "Not Mine"), "a client nobody was assigned is still offered");
 });
 
 test("old and new records load together, with their own labels and no demo records", async () => {

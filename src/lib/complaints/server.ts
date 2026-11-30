@@ -101,7 +101,7 @@ export async function createComplaintRecord(input: {
       const service = isUuid(serviceId)
         ? (await tx.select().from(organisationServices).where(eq(organisationServices.id, serviceId)).limit(1))[0]
         : undefined;
-      if (!service || (await reportingProblem(tx, input.employeeId, service.organisationId, service.id))) {
+      if (!service || (await reportingProblem(tx, service.organisationId, service.id))) {
         return { ok: false as const, message: "Choose a project or service from the list, or leave it empty." };
       }
     }

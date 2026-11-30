@@ -201,7 +201,7 @@ export function addWorkEntryAction(membership: WorkTrackMembership, input: WorkE
     const workLocation = checkedLocation(input.workLocation);
     const workStatus = checkedStatus(input.workStatus);
     const evidenceLink = checkedLink(input.evidenceLink);
-    const problem = await reportingProblem(tx, employeeId, organisationId!, serviceId!);
+    const problem = await reportingProblem(tx, organisationId!, serviceId!);
     if (problem) refuse(problem);
     await assertNotRecorded(tx, employeeId, { organisationId, serviceId, start, end, description });
 
@@ -244,7 +244,7 @@ export function editWorkEntryAction(membership: WorkTrackMembership, entryId: st
       const serviceId = input.serviceId ?? existing.serviceId!;
       if (!isUuid(organisationId) || !isUuid(serviceId)) refuse("Choose a project or service.");
       const changed = serviceId !== existing.serviceId || organisationId !== existing.organisationId;
-      const problem = await reportingProblem(tx, employeeId, organisationId, serviceId);
+      const problem = await reportingProblem(tx, organisationId, serviceId);
       if (problem && changed) refuse(problem);
       // Correcting past work is allowed; adding time to something no longer available is not.
       if (problem && (moved || reportedOvertime !== existing.isReportedOvertime)) {

@@ -20,16 +20,11 @@ export function PersonSheet({ person, data, busy, act, onClose }: {
   onClose: () => void;
 }) {
   // What was just chosen, shown at once while the server saves it.
-  const [pendingClient, setPendingClient] = useState<{ id: string; allowed: boolean } | null>(null);
   const [pendingDepartment, setPendingDepartment] = useState<string | null>(null);
 
-  const clients = data.organisations.filter(
-    (o) => o.kind === "client" && (o.status === "active" || person.clientIds.includes(o.id))
-  );
   const departments = data.departments.filter((d) => d.isActive || d.id === person.departmentId);
   // The owner's account, seen by anyone else, is read only. The server enforces every rule here.
   const owned = person.isOwner && !data.viewerIsOwner;
-  const ownClientsLocked = person.isSelf && !data.viewerIsOwner;
   const statusForOwnerOnly = person.administrator && !data.viewerIsOwner;
   const target = person.employeeId ? { employeeId: person.employeeId } : { membershipId: person.membershipId };
   const canTransfer = data.viewerIsOwner && !person.isSelf && person.isActive && Boolean(person.membershipId) && person.roles.length > 0;
@@ -64,31 +59,6 @@ export function PersonSheet({ person, data, busy, act, onClose }: {
               </label>
             </div>
 
-            <div className="wa-section">
-              <fieldset className="wa-choices">
-                <legend>Client access</legend>
-                <p className="wa-hint">Everyone can report internal work. Tick the clients this person can also report work for. Each change saves at once.</p>
-                {ownClientsLocked && !owned ? <p className="wa-hint">You can’t change your own client access. Ask another administrator.</p> : null}
-                {clients.length ? (
-                  <div className="wa-choices__grid">
-                    {clients.map((o) => (
-                      <label key={o.id} className="wa-choice">
-                        <input type="checkbox" checked={pendingClient?.id === o.id ? pendingClient.allowed : person.clientIds.includes(o.id)}
-                          disabled={busy || owned || ownClientsLocked || (!person.clientIds.includes(o.id) && (o.status !== "active" || !person.isActive))}
-                          onChange={async (e) => {
-                            const allowed = e.target.checked;
-                            setPendingClient({ id: o.id, allowed });
-                            await act("setClientAccess", { employeeId: person.employeeId, organisationId: o.id, allowed },
-                              allowed ? `Access to ${o.name} given.` : `Access to ${o.name} removed.`);
-                            setPendingClient(null);
-                          }} />
-                        <span>{o.name}{o.status !== "active" ? ` (${o.status})` : ""}</span>
-                      </label>
-                    ))}
-                  </div>
-                ) : <p className="wa-hint">No active clients yet. Add one under Organisations.</p>}
-              </fieldset>
-            </div>
           </div>
         ) : null}
 

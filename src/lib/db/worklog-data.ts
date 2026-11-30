@@ -110,7 +110,7 @@ export async function loadWorkLogDb(scope: WorkLogScope = {}): Promise<WorkLogDa
   );
   const serviceRows = new Map((await db.select().from(organisationServices)).map((row) => [row.id, row]));
   const organisationById = new Map(organisationRows.map((row) => [row.id, row]));
-  const reporting = scope.employeeId ? await reportingOptions(db, scope.employeeId) : undefined;
+  const reporting = scope.employeeId ? await reportingOptions(db) : undefined;
   const employeeNames = new Map(employeeRows.map((row) => [row.id, row.fullName]));
   const categoryNames = new Map(categoryRows.map((row) => [row.id, row.name]));
   const organisationNames = new Map(organisationRows.map((row) => [row.id, row.name]));

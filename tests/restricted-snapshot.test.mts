@@ -42,14 +42,15 @@ after(async () => {
   await server.database.close();
 });
 
-test("a person is sent only the organisations they can name, without notes about them", async () => {
+test("a person is sent every client's name and services, without notes or other people's records", async () => {
   const db = await server.modules.snapshotFor(actor(M_ME, ME, "staff"), "me");
   const names = db.organisations.map((o) => o.name);
   assert.ok(names.includes("My Client"), "a current client");
   assert.ok(names.includes("Past Client"), "a client their records refer to");
-  assert.ok(!names.includes("Hidden Client"), "another person's client");
+  assert.ok(names.includes("Hidden Client"), "every client is offered to every staff member");
+  assert.ok(db.reporting!.some((o) => o.name === "Hidden Client" && o.services.some((s) => s.name === "Secret Project")));
   assert.ok(db.organisations.every((o) => o.description === undefined));
-  assert.ok(!/Hidden Client|Secret Project|Contract note|Somebody Else|Their work/.test(JSON.stringify(db)));
+  assert.ok(!/Contract note|Internal note|Somebody Else|Their work/.test(JSON.stringify(db)));
 });
 
 test("administrator rights alone give nobody else's records, whatever scope is asked for", async () => {
