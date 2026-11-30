@@ -1,0 +1,221 @@
+/* The profile window: the person's photo, the two things they can change, and the way out. */
+
+dialog.wp {
+  position: fixed;
+  inset: 0;
+  width: min(21rem, calc(100vw - 2rem));
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 1.25rem;
+  background: #fff;
+  color: #12153d;
+  box-shadow: 0 30px 70px -20px rgba(18, 21, 61, 0.45);
+}
+
+dialog.wp[open] {
+  animation: wp-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+dialog.wp::backdrop {
+  background: rgba(18, 21, 61, 0.42);
+}
+
+.wp-card {
+  position: relative;
+}
+
+.wp-top {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  padding: 1.5rem 1.5rem 1rem;
+  background: linear-gradient(180deg, #f1edff, #fff);
+  text-align: center;
+}
+
+.wp-top > strong {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.wp-top > span:not(.wp-photo) {
+  color: #52577a;
+  font-size: 0.8125rem;
+}
+
+.wp-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 5.25rem;
+  height: 5.25rem;
+  margin-bottom: 0.35rem;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #e4ddff;
+  color: #3b1fc0;
+  font-size: 1.5rem;
+  box-shadow: 0 8px 20px -10px rgba(75, 43, 220, 0.6);
+}
+
+label.wp-photo {
+  cursor: pointer;
+}
+
+.wp-photo img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.wp-photo > span[aria-hidden] {
+  position: absolute;
+  right: -0.1rem;
+  bottom: -0.1rem;
+  display: grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #4b2bdc;
+  color: #fff;
+}
+
+.wp-photo input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.wp-photo:focus-within {
+  outline: 3px solid #4b2bdc;
+  outline-offset: 2px;
+}
+
+.wp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.wp-fields {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0 1.5rem 1.1rem;
+}
+
+.wp-fields label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.wp-fields input {
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0 0.75rem;
+  border: 1px solid #d6d1ec;
+  border-radius: 0.625rem;
+  background: #fff;
+  color: #12153d;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.wp-save {
+  min-height: 2.75rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: #4b2bdc;
+  color: #fff;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wp-save:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.wp-foot {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid #e8e5f5;
+}
+
+.wp-foot :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #3b1fc0;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wp-foot :is(a, button):hover {
+  background: #f1eefd;
+}
+
+.wp-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #52577a;
+  cursor: pointer;
+}
+
+.wp-close:hover {
+  background: #fff;
+}
+
+.wp :is(a, button, input[type="text"]):focus-visible {
+  outline: 3px solid #4b2bdc;
+  outline-offset: 2px;
+}
+
+@keyframes wp-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.wp[open] {
+    animation: none;
+  }
+}

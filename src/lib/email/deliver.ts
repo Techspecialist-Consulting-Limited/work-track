@@ -1,7 +1,7 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { invitations, organisations, teams } from "@/lib/db/schema";
+import { departments, invitationOrganisations, invitations, organisations } from "@/lib/db/schema";
 import { decryptInvitationToken } from "@/lib/worklog/invitations";
 import { emailConfig, emailConfigProblem, resolveRecipient, type EmailConfig } from "./config";
 import { sendMail, GraphMailError } from "./graph";
@@ -60,16 +60,23 @@ export async function deliverInvitationEmail(
     return record("skipped", "Invitation link is unavailable.");
   }
 
-  const [employer, client, team] = await Promise.all([
+  const [employer, department, clients] = await Promise.all([
     invite.employerOrganisationId
       ? db.select({ name: organisations.name }).from(organisations).where(eq(organisations.id, invite.employerOrganisationId)).limit(1)
       : Promise.resolve([]),
-    invite.clientOrganisationId
-      ? db.select({ name: organisations.name }).from(organisations).where(eq(organisations.id, invite.clientOrganisationId)).limit(1)
+    invite.departmentId
+      ? db.select({ name: departments.name }).from(departments).where(eq(departments.id, invite.departmentId)).limit(1)
       : Promise.resolve([]),
-    invite.teamId
-      ? db.select({ name: teams.name }).from(teams).where(eq(teams.id, invite.teamId)).limit(1)
-      : Promise.resolve([]),
+    // Invitations made before client access lists held a single client.
+    db
+      .selectDistinct({ name: organisations.name })
+      .from(organisations)
+      .leftJoin(invitationOrganisations, eq(invitationOrganisations.organisationId, organisations.id))
+      .where(
+        invite.clientOrganisationId
+          ? or(eq(invitationOrganisations.invitationId, invite.id), eq(organisations.id, invite.clientOrganisationId))
+          : eq(invitationOrganisations.invitationId, invite.id)
+      ),
   ]);
 
   const inviteUrl = `${cfg.appUrl}/invite/${token}`;
@@ -77,10 +84,9 @@ export async function deliverInvitationEmail(
     recipientEmail: invite.email,
     recipientName: null,
     roleLabel: ROLE_LABELS[invite.role] ?? invite.role,
-    workArrangementLabel: invite.workArrangement === "client_site" ? "Client-site" : "In-house",
     employerName: employer[0]?.name ?? null,
-    clientName: client[0]?.name ?? null,
-    teamName: team[0]?.name ?? null,
+    departmentName: department[0]?.name ?? null,
+    clientNames: clients.map((row) => row.name).sort(),
     inviteUrl,
     expiresAt: invite.expiresAt,
   });

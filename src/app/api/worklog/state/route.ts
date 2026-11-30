@@ -13,10 +13,8 @@ export async function GET(request: Request) {
     const isManagement = membership.role === "hr" || membership.role === "chairman";
 
     let db;
-    if (scope === "config") {
-      if (!membership.isConfigAdmin) throw new AuthzError(403, "Configuration admin access required.");
-      db = await loadWorkLogDb();
-    } else if (scope === "team") {
+    // Administrator rights give no one other people's records: those need a management role.
+    if (scope === "team") {
       if (!isManagement) throw new AuthzError(403, "Management access required.");
       db = await loadWorkLogDb();
     } else {

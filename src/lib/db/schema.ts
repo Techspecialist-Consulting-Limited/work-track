@@ -9,6 +9,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -42,10 +43,16 @@ export const organisations = pgTable(
     kind: text("kind").notNull(),
     description: text("description"),
     isActive: boolean("is_active").notNull().default(true),
+    /** Marks TechSpecialist itself; at most one, and always an employer. */
+    isInternal: boolean("is_internal").notNull().default(false),
+    /** Kept for history but no longer offered anywhere. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdByMembershipId: uuid("created_by_membership_id").references((): AnyPgColumn => memberships.id),
     ...timestamps,
   },
   (t) => [
+    uniqueIndex("organisations_one_internal").on(t.isInternal).where(sql`${t.isInternal}`),
+    check("organisations_internal_is_employer", sql`NOT is_internal OR kind = 'employer'`),
     uniqueIndex("organisations_kind_name_key").on(
       t.kind,
       sql`regexp_replace(lower(btrim(${t.name})), '\s+', ' ', 'g')`
@@ -71,6 +78,8 @@ export const employees = pgTable(
     employerOrganisationId: uuid("employer_organisation_id").references(() => organisations.id),
     /** Client deployment — only set when work_arrangement = 'client_site'. */
     clientOrganisationId: uuid("client_organisation_id").references(() => organisations.id),
+    /** Assigned by an administrator. Replaces teams and the free-text department. */
+    departmentId: uuid("department_id").references((): AnyPgColumn => departments.id),
     ...timestamps,
   },
   (t) => [
@@ -81,6 +90,7 @@ export const employees = pgTable(
     ),
     index("employees_client_organisation_idx").on(t.clientOrganisationId),
     index("employees_employer_organisation_idx").on(t.employerOrganisationId),
+    index("employees_department_idx").on(t.departmentId),
   ]
 );
 
@@ -95,6 +105,8 @@ export const memberships = pgTable(
     isActive: boolean("is_active").notNull().default(true),
     /** Configuration permission, independent of HR/chairman reporting access. */
     isConfigAdmin: boolean("is_config_admin").notNull().default(false),
+    /** Set when switched off with the whole account; reactivation restores only these. */
+    suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     /** Last team the staff member selected; validated against employee_teams on use. */
     activeTeamId: uuid("active_team_id").references((): AnyPgColumn => teams.id),
     ...timestamps,
@@ -512,6 +524,77 @@ export const subtaskStatusHistory = pgTable(
   (t) => [index("subtask_status_history_subtask_idx").on(t.subtaskId)]
 );
 
+/* -------------------------------------------------------------------------- */
+/* Departments, organisation services and client access (migration 0019).     */
+/* -------------------------------------------------------------------------- */
+
+export const departments = pgTable(
+  "departments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdByMembershipId: uuid("created_by_membership_id").references((): AnyPgColumn => memberships.id),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("departments_name_key").on(sql`lower(btrim(${t.name}))`),
+    check("departments_name_not_blank", sql`name ~ '\\S'`),
+  ]
+);
+
+/** Official projects and services of one organisation. Only administrators write these. */
+export const organisationServices = pgTable(
+  "organisation_services",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id),
+    name: text("name").notNull(),
+    serviceType: text("service_type").$type<"project" | "service">().notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdByMembershipId: uuid("created_by_membership_id")
+      .notNull()
+      .references(() => memberships.id),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("organisation_services_name_key")
+      .on(t.organisationId, sql`lower(btrim(${t.name}))`)
+      .where(sql`${t.archivedAt} IS NULL`),
+    uniqueIndex("organisation_services_id_organisation_key").on(t.id, t.organisationId),
+    check("organisation_services_name_not_blank", sql`name ~ '\\S'`),
+    check("organisation_services_type_check", sql`service_type IN ('project', 'service')`),
+  ]
+);
+
+/** Client access. A grant is revoked, never deleted. */
+export const employeeOrganisations = pgTable(
+  "employee_organisations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id),
+    grantedByMembershipId: uuid("granted_by_membership_id").references(() => memberships.id),
+    grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedByMembershipId: uuid("revoked_by_membership_id").references(() => memberships.id),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("employee_organisations_open_key")
+      .on(t.employeeId, t.organisationId)
+      .where(sql`${t.revokedAt} IS NULL`),
+    index("employee_organisations_organisation_idx").on(t.organisationId),
+  ]
+);
+
 export const timeEntries = pgTable(
   "time_entries",
   {
@@ -542,9 +625,37 @@ export const timeEntries = pgTable(
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     voidReason: text("void_reason"),
     recoveryImportId: uuid("recovery_import_id").references(() => recoveryImports.id),
+    /** 'app' for the unified form; older rows are 'legacy', 'legacy_rebuilt' or 'demo'. */
+    recordSource: text("record_source").$type<"app" | "legacy" | "legacy_rebuilt" | "demo">().notNull().default("legacy"),
+    organisationId: uuid("organisation_id").references(() => organisations.id),
+    serviceId: uuid("service_id"),
+    departmentId: uuid("department_id").references(() => departments.id),
+    deliverable: text("deliverable"),
+    /** Chosen by staff for work recorded from now on; empty on older entries. */
+    workStatus: text("work_status").$type<"done" | "in_progress" | "pending" | "blocked">(),
+    /** Earlier classification of an old entry, kept as text. */
+    legacyLabel: text("legacy_label"),
     ...timestamps,
   },
   (t) => [
+    index("time_entries_organisation_start_idx").on(t.organisationId, t.startAt),
+    index("time_entries_service_idx").on(t.serviceId),
+    index("time_entries_department_start_idx").on(t.departmentId, t.startAt),
+    // The service must belong to the entry's organisation.
+    foreignKey({
+      columns: [t.serviceId, t.organisationId],
+      foreignColumns: [organisationServices.id, organisationServices.organisationId],
+      name: "time_entries_service_organisation_fk",
+    }),
+    check("time_entries_record_source_check", sql`record_source IN ('app', 'legacy', 'legacy_rebuilt', 'demo')`),
+    check(
+      "time_entries_work_status_check",
+      sql`work_status IS NULL OR (entry_type = 'work' AND work_status IN ('done', 'in_progress', 'pending', 'blocked'))`
+    ),
+    check(
+      "time_entries_break_unclassified",
+      sql`entry_type <> 'break' OR (organisation_id IS NULL AND service_id IS NULL AND deliverable IS NULL)`
+    ),
     index("time_entries_employee_start_idx").on(t.employeeId, t.startAt),
     index("time_entries_start_idx").on(t.startAt),
     index("time_entries_task_idx").on(t.taskId),
@@ -564,7 +675,7 @@ export const timeEntries = pgTable(
     ),
     check(
       "time_entries_work_fields",
-      sql`entry_type <> 'work' OR (work_location IS NOT NULL AND work_type IS NOT NULL AND end_at IS NOT NULL AND duration_minutes IS NOT NULL AND ((task_id IS NOT NULL AND client_category_id IS NULL AND client_subcategory_id IS NULL) OR (task_id IS NULL AND client_category_id IS NOT NULL AND client_subcategory_id IS NOT NULL)))`
+      sql`entry_type <> 'work' OR (work_location IS NOT NULL AND work_type IS NOT NULL AND end_at IS NOT NULL AND duration_minutes IS NOT NULL AND ((record_source = 'app' AND organisation_id IS NOT NULL AND service_id IS NOT NULL AND description IS NOT NULL AND description ~ '\\S' AND client_category_id IS NULL AND client_subcategory_id IS NULL AND task_id IS NULL AND subtask_id IS NULL) OR (record_source <> 'app' AND ((task_id IS NOT NULL AND client_category_id IS NULL AND client_subcategory_id IS NULL) OR (task_id IS NULL AND client_category_id IS NOT NULL AND client_subcategory_id IS NOT NULL)))))`
     ),
     check(
       "time_entries_break_fields",
@@ -643,6 +754,8 @@ export const invitations = pgTable(
     clientOrganisationId: uuid("client_organisation_id").references(() => organisations.id),
     workArrangement: text("work_arrangement"),
     teamId: uuid("team_id").references(() => teams.id),
+    /** Department the person is placed in when they accept. */
+    departmentId: uuid("department_id").references((): AnyPgColumn => departments.id),
     /** Email delivery state for the invitation link: sent | failed | skipped. */
     emailStatus: text("email_status"),
     emailAttemptedAt: timestamp("email_attempted_at", { withTimezone: true }),
@@ -658,6 +771,36 @@ export const invitations = pgTable(
       sql`${t.workArrangement} IS NULL OR ${t.workArrangement} IN ('in_house', 'client_site')`
     ),
   ]
+);
+
+/**
+ * The one protected owner: a single row pointing at a membership. Triggers (migration 0023)
+ * stop it being removed and keep that membership's access.
+ */
+export const worktrackOwner = pgTable(
+  "worktrack_owner",
+  {
+    singleton: boolean("singleton").primaryKey().default(true),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => memberships.id),
+    assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  () => [check("worktrack_owner_single_row", sql`singleton`)]
+);
+
+/** Client organisations an invitation grants. */
+export const invitationOrganisations = pgTable(
+  "invitation_organisations",
+  {
+    invitationId: uuid("invitation_id")
+      .notNull()
+      .references(() => invitations.id, { onDelete: "cascade" }),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id),
+  },
+  (t) => [primaryKey({ name: "invitation_organisations_pkey", columns: [t.invitationId, t.organisationId] })]
 );
 
 export const worktrackSettings = pgTable("worktrack_settings", {
@@ -712,6 +855,8 @@ export const complaints = pgTable(
       .references(() => employees.id),
     subject: text("subject").notNull(),
     description: text("description").notNull(),
+    /** The project or service the request is about, when the person named one. */
+    serviceId: uuid("service_id").references((): AnyPgColumn => organisationServices.id),
     status: text("status").notNull().default("new"),
     submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),

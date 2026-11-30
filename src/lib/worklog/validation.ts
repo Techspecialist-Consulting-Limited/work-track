@@ -8,37 +8,15 @@ export type ValidationResult = { ok: true } | { ok: false; message: string };
 const ok: ValidationResult = { ok: true };
 const fail = (message: string): ValidationResult => ({ ok: false, message });
 
-function overlaps(startA: number, endA: number, startB: number, endB: number) {
-  return startA < endB && startB < endA;
-}
-
 /**
- * Work entries may share a time slot — staff can log another record for the
- * same hour. Breaks stay exclusive, so work still cannot overlap a break.
+ * Work entries may share a time slot, and a break never stands in the way of one: a break only
+ * records the minutes used.
  */
-export function validateEntryTimes(
-  db: WorkLogDatabase,
-  employeeId: EmployeeId,
-  startAt: string,
-  endAt: string
-): ValidationResult {
+export function validateEntryTimes(startAt: string, endAt: string): ValidationResult {
   const start = new Date(startAt).getTime();
   const end = new Date(endAt).getTime();
   if (Number.isNaN(start) || Number.isNaN(end)) return fail("Enter a valid start and end time.");
   if (end <= start) return fail("End time must be after start time.");
-
-  const breakClash = db.breaks.find(
-    (brk) =>
-      brk.employeeId === employeeId &&
-      overlaps(
-        start,
-        end,
-        new Date(brk.startAt).getTime(),
-        brk.endAt ? new Date(brk.endAt).getTime() : Number.POSITIVE_INFINITY
-      )
-  );
-  if (breakClash) return fail("This time overlaps a break. Choose a different time.");
-
   return ok;
 }
 
@@ -175,7 +153,6 @@ export function resolveBreakEnd(breaks: BreakEntry[], brk: BreakEntry, now: Date
 
 export function validateBreakStart(
   breaks: BreakEntry[],
-  entries: Pick<WorkEntry, "startAt">[],
   employeeId: EmployeeId,
   now: Date = new Date()
 ): ValidationResult {
@@ -187,14 +164,6 @@ export function validateBreakStart(
   const todayKey = getZonedDateKey(now);
   if (breakMinutesOnDay(mine, employeeId, todayKey, now) >= WORKLOG_RULES.maxBreakMinutesPerDay) {
     return fail(`You have used your ${WORKLOG_RULES.maxBreakMinutesPerDay}-minute break allowance for today.`);
-  }
-  if (
-    entries.some(
-      (entry) =>
-        new Date(entry.startAt).getTime() >= now.getTime() && getZonedDateKey(new Date(entry.startAt)) === todayKey
-    )
-  ) {
-    return fail("You have work logged for later today. Delete it before starting a break.");
   }
   return ok;
 }

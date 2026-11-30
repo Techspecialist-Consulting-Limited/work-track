@@ -1,44 +1,29 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
-import { AuthzError, getRequestMembership } from "@/lib/auth/authorize";
+import { AuthzError, getRequestMembership, type WorkTrackMembership } from "@/lib/auth/authorize";
+import { requestMode, supportView, type SupportView } from "@/lib/complaints/access";
 import {
   addComplaintReply,
-  canManageComplaintsMembership,
   getComplaintById,
   getComplaintRecords,
   markComplaintRead,
   setComplaintStatus,
+  supportActor,
   withdrawComplaint,
-  type ComplaintActor,
 } from "@/lib/complaints/server";
 import type { ComplaintStatus } from "@/lib/complaints/types";
 
 type Params = { params: Promise<{ id: string }> };
 
-function actorFromMembership(m: NonNullable<Awaited<ReturnType<typeof getRequestMembership>>>): ComplaintActor {
-  const name = m.employee?.fullName ?? m.user.name ?? (m.role === "chairman" ? "Chairman" : "User");
-  const roleLabel =
-    m.role === "chairman" ? "Chairman" : m.role === "hr" ? "HR" : m.isConfigAdmin ? "Config admin" : "Staff";
-  return {
-    membershipId: m.membershipId,
-    role: m.role,
-    isConfigAdmin: m.isConfigAdmin,
-    employeeId: m.employeeId,
-    name,
-    roleLabel,
-  };
+/** The request and the side this person acts on. A request they may not see is "not found". */
+async function ensureAccess(membership: WorkTrackMembership, complaintId: string, view: SupportView | undefined) {
+  const row = await getComplaintById(complaintId);
+  const mode = row ? requestMode(membership, row.employeeId, view) : null;
+  if (!row || !mode) return { ok: false as const, status: 404, message: "Request not found." };
+  return { ok: true as const, row, mode };
 }
 
-async function ensureAccess(membership: NonNullable<Awaited<ReturnType<typeof getRequestMembership>>>, complaintId: string) {
-  const row = await getComplaintById(complaintId);
-  if (!row) return { ok: false as const, status: 404, message: "Complaint not found." };
-  const canManage = await canManageComplaintsMembership(membership);
-  if (canManage) return { ok: true as const, row, mode: "management" as const };
-  if (membership.role === "staff" && membership.employeeId && row.employeeId === membership.employeeId) {
-    return { ok: true as const, row, mode: "staff" as const };
-  }
-  return { ok: false as const, status: 404, message: "Complaint not found." };
-}
+const viewOf = (request: Request) => supportView(new URL(request.url).searchParams.get("view"));
 
 export async function GET(request: Request, { params }: Params) {
   await connection();
@@ -46,22 +31,22 @@ export async function GET(request: Request, { params }: Params) {
     const membership = await getRequestMembership(request);
     if (!membership) return NextResponse.json({ ok: false, message: "Authentication required." }, { status: 401 });
     const { id } = await params;
-    const access = await ensureAccess(membership, id);
+    const access = await ensureAccess(membership, id, viewOf(request));
     if (!access.ok) return NextResponse.json({ ok: false, message: access.message }, { status: access.status });
 
     await markComplaintRead(id, access.mode);
 
-    const records = access.mode === "management"
-      ? await getComplaintRecords({ type: "management" })
-      : await getComplaintRecords({ type: "staff", employeeId: membership.employeeId! });
-    const complaint = records.find((c) => c.id === id) ?? null;
-    if (!complaint) return NextResponse.json({ ok: false, message: "Complaint not found." }, { status: 404 });
+    const scope = access.mode === "management"
+      ? { type: "management" as const }
+      : { type: "staff" as const, employeeId: access.row.employeeId };
+    const [complaint] = await getComplaintRecords(scope, id);
+    if (!complaint) return NextResponse.json({ ok: false, message: "Request not found." }, { status: 404 });
     return NextResponse.json({ ok: true, complaint });
   } catch (error) {
     if (error instanceof AuthzError) {
       return NextResponse.json({ ok: false, message: error.message }, { status: error.status });
     }
-    return NextResponse.json({ ok: false, message: "Could not load complaint." }, { status: 500 });
+    return NextResponse.json({ ok: false, message: "Could not load the request." }, { status: 500 });
   }
 }
 
@@ -71,10 +56,10 @@ export async function POST(request: Request, { params }: Params) {
     const membership = await getRequestMembership(request);
     if (!membership) return NextResponse.json({ ok: false, message: "Authentication required." }, { status: 401 });
     const { id } = await params;
-    const access = await ensureAccess(membership, id);
+    const access = await ensureAccess(membership, id, viewOf(request));
     if (!access.ok) return NextResponse.json({ ok: false, message: access.message }, { status: access.status });
 
-    const body = (await request.json().catch(() => ({}))) as {
+    const body = ((await request.json().catch(() => null)) ?? {}) as {
       type?: "reply" | "setStatus" | "markRead" | "reopen" | "withdraw";
       body?: string;
       attachmentIds?: string[];
@@ -84,6 +69,8 @@ export async function POST(request: Request, { params }: Params) {
       resolutionBody?: string;
       reason?: string;
     };
+    const attachmentIds = Array.isArray(body.attachmentIds) ? body.attachmentIds.map(String) : [];
+    const actor = supportActor(membership, access.mode);
 
     if (body.type === "markRead") {
       await markComplaintRead(id, access.mode);
@@ -93,10 +80,10 @@ export async function POST(request: Request, { params }: Params) {
     if (body.type === "reply") {
       const result = await addComplaintReply({
         complaintId: id,
-        actor: actorFromMembership(membership),
+        actor,
         senderType: access.mode,
-        body: body.body ?? "",
-        attachmentIds: Array.isArray(body.attachmentIds) ? body.attachmentIds : [],
+        body: String(body.body ?? ""),
+        attachmentIds,
         requestInfo: access.mode === "management" ? Boolean(body.requestInfo) : false,
       });
       if (!result.ok) return NextResponse.json(result, { status: 400 });
@@ -105,14 +92,14 @@ export async function POST(request: Request, { params }: Params) {
 
     if (body.type === "setStatus") {
       if (access.mode !== "management") {
-        return NextResponse.json({ ok: false, message: "Only admins can change complaint status." }, { status: 403 });
+        return NextResponse.json({ ok: false, message: "Only an administrator can change a request’s status." }, { status: 403 });
       }
       const result = await setComplaintStatus({
         complaintId: id,
-        actor: actorFromMembership(membership),
+        actor,
         toStatus: body.toStatus as ComplaintStatus,
-        note: body.note,
-        resolutionBody: body.resolutionBody,
+        note: body.note === undefined ? undefined : String(body.note),
+        resolutionBody: body.resolutionBody === undefined ? undefined : String(body.resolutionBody),
       });
       if (!result.ok) return NextResponse.json(result, { status: 400 });
       return NextResponse.json(result);
@@ -120,22 +107,21 @@ export async function POST(request: Request, { params }: Params) {
 
     if (body.type === "reopen") {
       if (access.mode !== "staff") {
-        return NextResponse.json({ ok: false, message: "Only the employee who raised this complaint can reopen it." }, { status: 403 });
+        return NextResponse.json({ ok: false, message: "Only the person who sent this request can reopen it here." }, { status: 403 });
       }
       if (access.row.status !== "resolved") {
-        return NextResponse.json({ ok: false, message: "Only resolved complaints can be reopened." }, { status: 409 });
+        return NextResponse.json({ ok: false, message: "Only a resolved request can be reopened." }, { status: 409 });
       }
-      const reason = (body.reason ?? "").trim();
+      const reason = String(body.reason ?? "").trim();
       if (reason.length < 5) {
-        return NextResponse.json({ ok: false, message: "Tell us why you are reopening this complaint." }, { status: 400 });
+        return NextResponse.json({ ok: false, message: "Say what still needs attention." }, { status: 400 });
       }
-      const actor = actorFromMembership(membership);
       const reply = await addComplaintReply({
         complaintId: id,
         actor,
         senderType: "staff",
-        body: `Reopening this complaint: ${reason}`,
-        attachmentIds: Array.isArray(body.attachmentIds) ? body.attachmentIds : [],
+        body: `Reopening this request: ${reason}`,
+        attachmentIds,
       });
       if (!reply.ok) return NextResponse.json(reply, { status: 400 });
       const result = await setComplaintStatus({
@@ -151,9 +137,9 @@ export async function POST(request: Request, { params }: Params) {
 
     if (body.type === "withdraw") {
       if (access.mode !== "staff") {
-        return NextResponse.json({ ok: false, message: "Only the employee who raised this complaint can withdraw it." }, { status: 403 });
+        return NextResponse.json({ ok: false, message: "Only the person who sent this request can withdraw it." }, { status: 403 });
       }
-      const result = await withdrawComplaint({ complaintId: id, actor: actorFromMembership(membership) });
+      const result = await withdrawComplaint({ complaintId: id, actor });
       if (!result.ok) return NextResponse.json(result, { status: 400 });
       return NextResponse.json(result);
     }
@@ -163,6 +149,6 @@ export async function POST(request: Request, { params }: Params) {
     if (error instanceof AuthzError) {
       return NextResponse.json({ ok: false, message: error.message }, { status: error.status });
     }
-    return NextResponse.json({ ok: false, message: "Action failed." }, { status: 500 });
+    return NextResponse.json({ ok: false, message: "That could not be saved." }, { status: 500 });
   }
 }

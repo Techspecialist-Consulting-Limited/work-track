@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { DM_Sans } from "next/font/google";
+import { NotificationHost } from "@/components/notify/NotificationHost";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -34,7 +35,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${dmSans.variable} h-full`}>
-      <body className="min-h-full text-wt-ink antialiased">{children}</body>
+      <body className="min-h-full text-wt-ink antialiased">
+        {children}
+        <NotificationHost />
+      </body>
     </html>
   );
 }

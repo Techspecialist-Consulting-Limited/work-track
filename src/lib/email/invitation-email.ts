@@ -5,10 +5,9 @@ export interface InvitationEmailData {
   recipientEmail: string;
   recipientName: string | null;
   roleLabel: string;
-  workArrangementLabel: string;
   employerName: string | null;
-  clientName: string | null;
-  teamName: string | null;
+  departmentName: string | null;
+  clientNames: string[];
   inviteUrl: string;
   expiresAt: Date;
 }
@@ -23,13 +22,10 @@ export function invitationEmailSubject(): string {
 
 export function buildInvitationEmail(d: InvitationEmailData): { html: string; text: string } {
   const greeting = d.recipientName ? `Hi ${esc(d.recipientName)},` : "Hello,";
-  const details: [string, string][] = [
-    ["Role", d.roleLabel],
-    ["Work arrangement", d.workArrangementLabel],
-  ];
+  const details: [string, string][] = [["Role", d.roleLabel]];
   if (d.employerName) details.push(["Employer", d.employerName]);
-  if (d.clientName) details.push(["Client", d.clientName]);
-  if (d.teamName) details.push(["Team", d.teamName]);
+  if (d.departmentName) details.push(["Department", d.departmentName]);
+  if (d.clientNames.length) details.push(["Client access", d.clientNames.join(", ")]);
 
   const rows = details
     .map(

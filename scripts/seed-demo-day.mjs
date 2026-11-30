@@ -2,11 +2,14 @@
 // Idempotent: skips records that already exist. Dev/demo use only.
 // Usage: node --env-file=.env.local scripts/seed-demo-day.mjs [--apply]
 import postgres from "postgres";
+import { requireSafeTarget } from "./safety/script-guard.mjs";
 
 const APPLY = process.argv.includes("--apply");
 const DAY = "2026-11-09";
 const TZ_OFFSET = "+01:00"; // Africa/Lagos, no DST
 const at = (hhmm) => `${DAY}T${hhmm}:00${TZ_OFFSET}`;
+
+await requireSafeTarget({ operation: "insert demo records", level: "destructive" });
 
 const sql = postgres(process.env.DATABASE_URL, { max_pipeline: 1 });
 

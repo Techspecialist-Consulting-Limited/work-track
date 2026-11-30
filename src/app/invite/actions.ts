@@ -4,11 +4,13 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { signIn } from "@/lib/auth/auth";
 import {
+  flowCookieOptions,
   INVITE_TOKEN_COOKIE,
   INVITE_TOKEN_MAX_AGE,
   LOGIN_ROLE_COOKIE,
   LOGIN_ROLE_MAX_AGE,
-} from "@/lib/auth/authorize";
+  WORKSPACE_ROLE_COOKIE,
+} from "@/lib/auth/cookies";
 import { db } from "@/lib/db";
 import { invitations } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -31,14 +33,10 @@ export async function beginInvitationSignIn(token: string) {
   if (!invite || invitationStatus(invite) !== "pending") redirect("/login");
 
   const store = await cookies();
-  const opts = {
-    httpOnly: true,
-    sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-  };
-  store.set(LOGIN_ROLE_COOKIE, invite.role, { ...opts, maxAge: LOGIN_ROLE_MAX_AGE });
-  store.set(INVITE_TOKEN_COOKIE, token, { ...opts, maxAge: INVITE_TOKEN_MAX_AGE });
+  // An earlier workspace choice must not override the invited role.
+  store.delete(WORKSPACE_ROLE_COOKIE);
+  store.set(LOGIN_ROLE_COOKIE, invite.role, flowCookieOptions(LOGIN_ROLE_MAX_AGE));
+  store.set(INVITE_TOKEN_COOKIE, token, flowCookieOptions(INVITE_TOKEN_MAX_AGE));
   await signIn("microsoft-entra-id", { redirectTo: "/auth/complete" });
   redirect("/login");
 }

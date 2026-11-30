@@ -1,7 +1,7 @@
-import { WORKTRACK_SCHEDULE, getZonedDateKey, zonedDateTimeToDate } from "@/lib/worktrack/schedule-config";
+import { WORKTRACK_SCHEDULE, getZonedDateKey } from "@/lib/worktrack/schedule-config";
 import { WORKLOG_RULES } from "./config";
+import { dayMetrics } from "./coverage";
 import { dateKeyOf, durationMinutes } from "./time";
-import { breakDeadline } from "./validation";
 import type {
   BreakEntry,
   Employee,
@@ -21,13 +21,18 @@ export interface DaySummary {
   dateKey: string;
   entries: WorkEntry[];
   breaks: BreakEntry[];
+  /** Recorded activity time: every entry added up. */
   workMinutes: number;
+  /** Time covered: overlapping entries counted once. */
+  coveredMinutes: number;
+  overlapMinutes: number;
   normalMinutes: number;
   overtimeMinutes: number;
   breakMinutes: number;
-  /** Minutes inside the shift window that have passed but have no entry or break. */
+  /** Scheduled time that has passed with neither work nor a break recorded. */
   notLoggedMinutes: number;
   shiftMinutes: number;
+  classificationConflicts: number;
   reportedOvertimeMinutes: number;
   officeMinutes: number;
   homeMinutes: number;
@@ -37,11 +42,6 @@ export interface DaySummary {
   isWorkingDay: boolean;
   isToday: boolean;
   isFuture: boolean;
-}
-
-function breakMinutesOf(brk: BreakEntry, now: Date, dayBreaks: BreakEntry[]): number {
-  const end = brk.endAt ? new Date(brk.endAt) : new Date(Math.min(now.getTime(), breakDeadline(dayBreaks, brk).getTime()));
-  return Math.max(0, Math.round((end.getTime() - new Date(brk.startAt).getTime()) / 60_000));
 }
 
 export function getDaySummary(db: WorkLogDatabase, employeeId: EmployeeId, dateKey: string, now: Date = new Date()): DaySummary {
@@ -78,32 +78,21 @@ export function getDaySummary(db: WorkLogDatabase, employeeId: EmployeeId, dateK
   const unknownMinutes = entries
     .filter((e) => e.workLocation === "unknown")
     .reduce((total, e) => total + durationMinutes(e.startAt, e.endAt), 0);
-  const breakMinutes = breaks.reduce((total, b) => total + breakMinutesOf(b, now, breaks), 0);
-
-  let shiftMinutes = 0;
-  if (isWorkingDay && !isFuture) {
-    if (isToday) {
-      const [sh, sm] = WORKTRACK_SCHEDULE.startTime.split(":").map(Number);
-      const start = zonedDateTimeToDate(y, m, d, sh, sm).getTime();
-      const cap = Math.min(now.getTime(), zonedDateTimeToDate(y, m, d, WORKLOG_RULES.workEndHour, 0).getTime());
-      shiftMinutes = Math.max(0, Math.round((cap - start) / 60_000));
-    } else {
-      shiftMinutes = SHIFT_MINUTES;
-    }
-  }
-
-  const notLoggedMinutes = Math.max(0, shiftMinutes - normalMinutes - breakMinutes);
+  const metrics = dayMetrics(entries, breaks, dateKey, now);
 
   return {
     dateKey,
     entries,
     breaks,
     workMinutes,
+    coveredMinutes: metrics.coveredMinutes,
+    overlapMinutes: metrics.overlapMinutes,
     normalMinutes,
     overtimeMinutes,
-    breakMinutes,
-    notLoggedMinutes,
-    shiftMinutes,
+    breakMinutes: metrics.breakMinutes,
+    notLoggedMinutes: metrics.unloggedMinutes,
+    shiftMinutes: metrics.scheduledMinutes,
+    classificationConflicts: metrics.conflicts.length,
     reportedOvertimeMinutes,
     officeMinutes,
     homeMinutes,
@@ -158,8 +147,9 @@ export function getSubtaskById(db: WorkLogDatabase, subtaskId: string) {
   return db.subtasks.find((subtask) => subtask.id === subtaskId);
 }
 
-/** Display label for a work entry: task title for in-house, client subcategory for client-site. */
+/** Display label for a work entry: its project or service; the task or subcategory on older records. */
 export function getEntryLabel(db: WorkLogDatabase, entry: WorkEntry): string {
+  if (entry.serviceName) return entry.serviceName;
   if (entry.taskId) return getTaskById(db, entry.taskId)?.title ?? "Task";
   const subcategory = entry.clientSubcategoryId
     ? db.clientSubcategories.find((row) => row.id === entry.clientSubcategoryId)
@@ -254,7 +244,13 @@ export function filterEntries(db: WorkLogDatabase, filter: RangeFilter): WorkEnt
       const key = dateKeyOf(e.startAt);
       if (key < filter.fromKey || key > filter.toKey) return false;
       if (filter.employeeId && filter.employeeId !== "all" && e.employeeId !== filter.employeeId) return false;
-      if (orgEmployeeIds && !orgEmployeeIds.has(e.employeeId)) return false;
+      // Unified entries say which organisation the work was for. Older records are matched,
+      // as before, through the employee's assignments.
+      if (orgKind) {
+        if (e.recordSource === "app") {
+          if (e.organisationId !== filter.organisationId) return false;
+        } else if (!orgEmployeeIds!.has(e.employeeId)) return false;
+      }
       // Team filter matches the task's team for in-house entries; client-site
       // entries have no task, so they match on the employee's team membership.
       if (filter.teamId && filter.teamId !== "all") {

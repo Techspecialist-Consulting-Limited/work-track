@@ -1,25 +1,26 @@
 import { Suspense } from "react";
+import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { AuthPending, AuthStatus } from "@/components/auth/AuthShell";
+import { SubmitButton } from "@/components/auth/SubmitButton";
+import { signOutToLanding } from "@/app/login/actions";
 import { auth } from "@/lib/auth/auth";
-import {
-  autoProvisionMembership,
-  getMembership,
-  hasAnyMembership,
-  identityAccessState,
-  INVITE_TOKEN_COOKIE,
-  LOGIN_ROLE_COOKIE,
-  redeemInvitation,
-  type WorkTrackRole,
-} from "@/lib/auth/authorize";
-import { acceptEmployeeInvitation } from "@/lib/db/worklog-actions";
+import { completeSignIn } from "@/lib/auth/complete-sign-in";
+import { INVITE_TOKEN_COOKIE, WORKSPACE_ROLE_COOKIE } from "@/lib/auth/cookies";
+import { ROLE_HOME, type WorkTrackRole } from "@/lib/auth/identity";
+import { signInErrorMessage } from "@/lib/auth/sign-in-flow";
+import { chooseWorkspace } from "./actions";
 
-const ROLE_HOME: Record<WorkTrackRole, string> = {
-  staff: "/",
-  hr: "/executive",
-  chairman: "/executive",
+export const metadata: Metadata = { title: "Signing in" };
+
+export const viewport: Viewport = { themeColor: "#0d0a22", colorScheme: "dark" };
+
+const WORKSPACES: Record<WorkTrackRole, { title: string; description: string }> = {
+  staff: { title: "Staff", description: "Log your tasks, work entries, breaks and overtime." },
+  hr: { title: "HR / Head of Operations", description: "Team board, records, reports and exports." },
+  chairman: { title: "Chairman", description: "Organisation-wide board and reports." },
 };
 
 async function CompleteContent({
@@ -31,118 +32,90 @@ async function CompleteContent({
   const { error } = await searchParams;
 
   if (error) {
-    return <AuthMessage title="Sign-in failed" body="Microsoft did not complete the sign-in. Please try again." />;
+    return <Blocked title="Sign-in didn’t finish" body={signInErrorMessage(error)!} />;
   }
 
   const session = await auth();
   if (!session?.user) redirect("/login");
 
-  const store = await cookies();
-  const requested = store.get(LOGIN_ROLE_COOKIE)?.value as WorkTrackRole | undefined;
-
-  // Token invitation redemption takes precedence over the role-selection flow.
-  const inviteToken = store.get(INVITE_TOKEN_COOKIE)?.value;
-  if (inviteToken) {
-    const accepted = await acceptEmployeeInvitation(
-      {
-        oid: (session.user as { oid?: string }).oid,
-        tid: (session.user as { tid?: string }).tid,
-        email: session.user.email,
-        name: session.user.name,
-      },
-      inviteToken
-    );
-    if (accepted.ok) redirect(ROLE_HOME[accepted.role]);
+  const { oid, tid, role } = session.user as { oid?: string; tid?: string; role?: string };
+  if (!oid || !tid) {
     return (
-      <AuthMessage
-        title="Invitation could not be accepted"
-        body={accepted.message}
-        showRetry
+      <Blocked
+        title="We couldn’t verify your account"
+        body="Microsoft didn’t return your account details. Sign in again with your work account."
       />
     );
   }
 
-  // First login only: HR self-provisions; Staff goes through self-service
-  // onboarding (/onboarding) so work arrangement and client are chosen
-  // before any employee/membership record exists. Chairman remains
-  // invitation-only. Existing members never gain extra roles this way.
-  let membership = await getMembership();
-  if (!membership && requested === "staff") {
-    const identity = {
-      oid: (session.user as { oid?: string }).oid,
-      tid: (session.user as { tid?: string }).tid,
-    };
-    const access = await identityAccessState(identity);
-    if (access === "deactivated") {
+  const store = await cookies();
+  const outcome = await completeSignIn({
+    identity: { oid, tid, email: session.user.email, name: session.user.name },
+    inviteToken: store.get(INVITE_TOKEN_COOKIE)?.value,
+    preferences: [store.get(WORKSPACE_ROLE_COOKIE)?.value, role],
+  });
+
+  switch (outcome.kind) {
+    case "enter":
+      redirect(ROLE_HOME[outcome.role]);
+    case "onboarding":
+      redirect("/onboarding");
+    case "choose-workspace":
+      return <WorkspaceChooser roles={outcome.roles} />;
+    case "open-invitation":
       return (
-        <AuthMessage
+        <Blocked
+          title="Open your invitation to finish"
+          body="An invitation is waiting for this email address. Open the link in your invitation email, or ask your administrator to send it again."
+        />
+      );
+    case "deactivated":
+      return (
+        <Blocked
           title="Account deactivated"
           body="Your WorkTrack account was deactivated. Ask an administrator to reactivate it before signing in again."
         />
       );
-    }
-    if (access === "none") redirect("/onboarding");
-    // 'active' but not as staff → fall through to the role-mismatch message.
-  } else if (!membership && requested && requested !== "chairman") {
-    const identity = {
-      oid: (session.user as { oid?: string }).oid,
-      tid: (session.user as { tid?: string }).tid,
-    };
-    if (!(await hasAnyMembership(identity))) {
-      membership = await autoProvisionMembership(
-        { ...identity, name: session.user.name, email: session.user.email },
-        requested
-      );
-    }
-  } else if (!membership && requested === "chairman") {
-    // Chairman access is by invitation only — the invited Entra email must match.
-    membership = await redeemInvitation(
-      {
-        oid: (session.user as { oid?: string }).oid,
-        tid: (session.user as { tid?: string }).tid,
-        email: session.user.email,
-      },
-      "chairman"
-    );
+    case "invitation-failed":
+      return <Blocked title="Invitation could not be accepted" body={outcome.message} />;
   }
-  if (!membership) {
-    const oid = (session.user as { oid?: string }).oid;
-    const tid = (session.user as { tid?: string }).tid;
-    const existing = await hasAnyMembership({ oid, tid });
-    if (existing) {
-      return (
-        <AuthMessage
-          title="Role mismatch"
-          body={`Your account already has a WorkTrack role. Sign in again and select the role you were provisioned with.`}
-          showRetry
-        />
-      );
-    }
-    return (
-      <AuthMessage
-        title="No WorkTrack access"
-        body={
-          oid && tid
-            ? `Your Microsoft account is not linked to a WorkTrack membership. Share these identifiers with your administrator to provision access — object ID: ${oid}, tenant ID: ${tid}`
-            : "Your Microsoft account is not linked to a WorkTrack membership. Ask an administrator to provision your account."
-        }
-      />
-    );
-  }
+}
 
-  // Cookie is left to expire (15 min) — it is overwritten on every sign-in.
+/** A dead end with one way out: end the session and start over. */
+function Blocked({ title, body }: { title: string; body: string }) {
+  return (
+    <AuthStatus title={title} body={body}>
+      <form action={signOutToLanding}>
+        <SubmitButton className="wt-ghost" pendingLabel="Signing out…">
+          Back to sign in
+        </SubmitButton>
+      </form>
+    </AuthStatus>
+  );
+}
 
-  if (!requested || requested !== membership.role) {
-    return (
-      <AuthMessage
-        title="Role mismatch"
-        body={`You selected “${requested ?? "no role"}” but your account is configured as “${membership.role}”. Sign in again and choose the matching role.`}
-        showRetry
-      />
-    );
-  }
-
-  redirect(ROLE_HOME[membership.role]);
+/** Shown only after sign-in, and only to people who hold more than one role. */
+function WorkspaceChooser({ roles }: { roles: WorkTrackRole[] }) {
+  return (
+    <AuthStatus
+      title="Choose a workspace"
+      body="Your account has more than one role. Sign out and back in to switch."
+    >
+      <ul className="wt-auth__choices">
+        {roles.map((role) => (
+          <li key={role}>
+            <form action={chooseWorkspace}>
+              <input type="hidden" name="role" value={role} />
+              <SubmitButton className="wt-ghost wt-choice" pendingLabel="Opening…">
+                {WORKSPACES[role].title}
+                <small>{WORKSPACES[role].description}</small>
+              </SubmitButton>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </AuthStatus>
+  );
 }
 
 export default function AuthCompletePage({
@@ -151,41 +124,8 @@ export default function AuthCompletePage({
   searchParams: Promise<{ error?: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <main className="grid min-h-dvh place-items-center bg-[#F7F6FC] text-[12px] text-[#737A96]">
-          Finishing sign-in…
-        </main>
-      }
-    >
+    <Suspense fallback={<AuthPending label="Signing you in…" />}>
       <CompleteContent searchParams={searchParams} />
     </Suspense>
-  );
-}
-
-function AuthMessage({
-  title,
-  body,
-  showRetry,
-}: {
-  title: string;
-  body: string;
-  showRetry?: boolean;
-}) {
-  return (
-    <main className="grid min-h-dvh place-items-center bg-[#F7F6FC] px-5">
-      <div className="w-full max-w-sm rounded-3xl border border-[#EAE8F2] bg-white p-6 text-center shadow-sm">
-        <h1 className="text-lg font-bold text-[#17172B]">{title}</h1>
-        <p className="mt-2 text-sm leading-5 text-[#666783]">{body}</p>
-        {showRetry ? (
-          <Link
-            href="/login"
-            className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#6040E8] px-5 text-sm font-bold text-white"
-          >
-            Back to sign in
-          </Link>
-        ) : null}
-      </div>
-    </main>
   );
 }

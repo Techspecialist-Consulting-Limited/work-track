@@ -2,14 +2,17 @@
 // scripts/provision-member.mjs afterwards).
 // Usage: node --env-file=.env.local scripts/create-employee.mjs <code> "<full name>" "<job title>" "<department>"
 import postgres from "postgres";
+import { requireSafeTarget, sslFor } from "./safety/script-guard.mjs";
 
-const [code, fullName, jobTitle, department] = process.argv.slice(2);
+const [code, fullName, jobTitle, department] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 if (!code || !fullName || !jobTitle) {
   console.error('Usage: create-employee.mjs <code> "<full name>" "<job title>" "<department>"');
   process.exit(1);
 }
 
-const client = postgres(process.env.DATABASE_URL, { ssl: "require", max: 1 });
+await requireSafeTarget({ operation: "create an employee record", level: "write" });
+
+const client = postgres(process.env.DATABASE_URL, { ssl: sslFor(process.env.DATABASE_URL), max: 1 });
 const existing = await client`SELECT id FROM employees WHERE employee_code = ${code}`;
 if (existing.length) {
   console.error(`Employee code "${code}" already exists.`);

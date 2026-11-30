@@ -1,0 +1,562 @@
+/*
+ * Help & Support: one conversation, shown inside the staff screen and the administration frame,
+ * so it uses their colours. Night #0d0a22 · violet #5a3df0 · paper #f7f5ff · ink #11172d
+ */
+
+/* ---------------- unread and status ---------------- */
+
+.sp-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  margin-left: 0.25rem;
+  padding: 0 0.3125rem;
+  border-radius: 999px;
+  background: #b4234a;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-status,
+.sp-new,
+.sp-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sp-status--new,
+.sp-status--reopened,
+.sp-badge {
+  background: #f0edfd;
+  color: #4a2fc4;
+}
+
+.sp-status--in_progress {
+  background: #ecebf2;
+  color: #43476a;
+}
+
+.sp-status--awaiting_staff {
+  background: #fdf0d5;
+  color: #7a4d00;
+}
+
+.sp-status--resolved,
+.sp-badge--resolved {
+  background: #e3f4eb;
+  color: #0b6340;
+}
+
+.sp-new {
+  background: #5a3df0;
+  color: #fff;
+}
+
+/* ---------------- lists ---------------- */
+
+.sp-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.sp-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-list li + li {
+  border-top: 1px solid #e4e0f4;
+}
+
+.sp-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.75rem 0.25rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sp-list button:hover {
+  background: #faf9ff;
+}
+
+.sp-list strong,
+.sp-list small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.sp-list strong {
+  font-weight: 600;
+}
+
+.sp-list [data-unread] strong {
+  font-weight: 800;
+}
+
+.sp-list small {
+  color: #555a78;
+  font-size: 0.8125rem;
+}
+
+.sp-list__tags {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.sp-empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.375rem;
+  padding: 1.25rem;
+  border: 1px dashed #cfc9e6;
+  border-radius: 0.875rem;
+}
+
+.sp-empty p {
+  margin: 0;
+  color: #555a78;
+}
+
+.sp-empty strong {
+  color: #11172d;
+}
+
+.sp-empty button {
+  margin-top: 0.5rem;
+}
+
+/* ---------------- a request ---------------- */
+
+.sp-request {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.sp-request__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+}
+
+.sp-request__head :is(h2, h3) {
+  flex: 1 1 12rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sp-request__head h3 {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.sp-request__head p,
+.sp-request__head details {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.sp-thread {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-message {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.sp-message[data-mine] {
+  justify-items: end;
+}
+
+.sp-message__from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.sp-message__from time {
+  color: #555a78;
+}
+
+.sp-bubble {
+  display: grid;
+  justify-items: start;
+  gap: 0.375rem;
+  max-width: min(90%, 34rem);
+  padding: 0.625rem 0.875rem;
+  border: 1px solid #e4e0f4;
+  border-radius: 0.25rem 1rem 1rem 1rem;
+  background: #fff;
+}
+
+.sp-message[data-mine] .sp-bubble {
+  border-color: #d9d1fb;
+  border-radius: 1rem 0.25rem 1rem 1rem;
+  background: #f0edfd;
+}
+
+.sp-bubble p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* A status change is a mark on the conversation's line, not a message. */
+.sp-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem 0.5rem;
+  color: #555a78;
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.sp-event span {
+  font-weight: 600;
+}
+
+.sp-files,
+.sp-picked {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-files a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  color: #4a2fc4;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sp-files small {
+  color: #555a78;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* ---------------- writing ---------------- */
+
+.sp-form {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.sp-form > p {
+  margin: 0;
+}
+
+.sp-composer {
+  padding-top: 1rem;
+  border-top: 1px solid #e4e0f4;
+}
+
+.sp-textarea {
+  min-height: 5.5rem;
+}
+
+.sp-attach {
+  display: grid;
+  justify-items: start;
+  gap: 0.375rem;
+}
+
+.sp-attach .sp-picked {
+  justify-self: stretch;
+}
+
+.sp-picked li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  border: 1px solid #e4e0f4;
+  border-radius: 0.75rem;
+}
+
+.sp-picked li[data-error] {
+  border-color: #f3bccb;
+  background: #fde8ed;
+}
+
+.sp-picked li > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.sp-picked strong,
+.sp-picked small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.sp-picked strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.sp-picked small {
+  color: #555a78;
+  font-size: 0.75rem;
+}
+
+.sp-picked li[data-error] small {
+  color: #7d1230;
+}
+
+.sp-remove {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: none;
+  color: #555a78;
+  cursor: pointer;
+}
+
+.sp-remove:hover {
+  background: #f0edfd;
+  color: #4a2fc4;
+}
+
+.sp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.625rem;
+}
+
+.sp-actions > :first-of-type {
+  margin-right: auto;
+}
+
+.sp-resolved {
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid #bfe3d0;
+  border-radius: 0.75rem;
+  background: #e3f4eb;
+  color: #0b5336;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.sp-withdraw {
+  font-size: 0.875rem;
+}
+
+/* ---------------- inbox ---------------- */
+
+.wa-split.sp-inbox {
+  grid-template-columns: minmax(17rem, 23rem) minmax(0, 1fr);
+}
+
+.sp-inbox__side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sp-inbox__find {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border-bottom: 1px solid #e4e0f4;
+}
+
+.sp-inbox__find .wa-segments button {
+  flex: 1;
+}
+
+.sp-inbox__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sp-inbox__none {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.5rem;
+  min-height: 18rem;
+  height: 100%;
+  border: 1px dashed #cfc9e6;
+  border-radius: 0.625rem;
+  color: #4e536d;
+}
+
+.sp-inbox__none svg {
+  color: #5a3df0;
+}
+
+.sp-inbox__none p {
+  margin: 0;
+}
+
+.sp-note {
+  margin: 0;
+  padding: 1rem;
+  color: #4e536d;
+}
+
+.sp-item {
+  align-items: flex-start;
+}
+
+.sp-item > span:nth-of-type(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.sp-item strong {
+  font-weight: 600;
+}
+
+.sp-item[data-unread] strong,
+.sp-item[data-unread] .sp-item__subject {
+  color: #11172d;
+  font-weight: 800;
+}
+
+.sp-about summary {
+  width: fit-content;
+  min-height: 2rem;
+  color: #4a2fc4;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sp-about dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+}
+
+.sp-about dt {
+  color: #555a78;
+}
+
+.sp-about dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sp-history {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.sp-history strong,
+.sp-history span {
+  display: block;
+}
+
+.sp-history span {
+  color: #555a78;
+  overflow-wrap: anywhere;
+}
+
+/* On a desktop the inbox fits one screen: the list and the conversation scroll, the reply stays put. */
+@media (min-width: 900px) and (min-height: 640px) {
+  .wa--support .wa-main {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--wa-bar));
+    padding-bottom: 1rem;
+  }
+
+  .wa--support .sp-inbox {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    min-height: 0;
+  }
+
+  .wa--support .sp-inbox .wa-detail {
+    min-height: 0;
+  }
+
+  .wa--support .sp-inbox article {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .wa--support .sp-inbox__talk {
+    position: relative;
+    flex: 1;
+    min-height: 5rem;
+    overflow-y: auto;
+  }
+
+  .wa--support .sp-inbox__reply {
+    border-top: 1px solid #e4e0f4;
+  }
+}
+
+@media (max-width: 719px) {
+  .wa-split.sp-inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sp-bubble {
+    max-width: 94%;
+  }
+}

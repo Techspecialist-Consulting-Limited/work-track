@@ -1,6 +1,7 @@
 // Seeds the dev dataset: 5 employees, categories, tasks, subtasks, progress
 // updates, status history, work entries and breaks for the exercise window.
-// Idempotent — wipes and reseeds worklog tables in a single transaction.
+// DESTRUCTIVE — development databases only, never production. Requires --confirm=<project ref>.
+// Runs only on a database with no work records.
 // Memberships are NOT seeded (they require real Microsoft identities — use
 // scripts/provision-member.mjs after a first sign-in).
 // Usage: node --env-file=.env.local --import tsx scripts/seed.mts
@@ -11,9 +12,10 @@ import { buildSeedDatabase, SEED_EMPLOYEES } from "../src/lib/worklog/seed";
 import { splitIntervalMinutes } from "../src/lib/worklog/time";
 import { getZonedDateKey } from "../src/lib/worktrack/schedule-config";
 import * as schema from "../src/lib/db/schema";
+import { requireSafeTarget, sslFor } from "./safety/script-guard.mjs";
 
 const client = postgres(process.env.DATABASE_URL!, {
-  ssl: "require",
+  ssl: sslFor(process.env.DATABASE_URL),
   max: 1,
   // The Supabase transaction pooler hangs on pipelined statements.
   max_pipeline: 1,
@@ -64,6 +66,13 @@ for (const entry of data.entries) {
 const cycleUuid = new Map([...cycleKeys].map((key) => [key, uuid(`cycle:${key}`)]));
 
 async function main() {
+  await requireSafeTarget({ operation: "seed demo data (deletes all work records)", level: "destructive" });
+  const [{ existing }] = await client<{ existing: number }[]>`select ((select count(*) from time_entries) + (select count(*) from tasks))::int as existing`;
+  if (existing > 0) {
+    console.error(`Refused: ${existing} work records already exist and work history cannot be deleted. Use reset-db.mjs, then migrate.mjs.`);
+    await client.end();
+    process.exit(1);
+  }
   console.log(
     `Seeding ${data.entries.length} entries, ${data.breaks.length} breaks, ${data.tasks.length} tasks, ${data.subtasks.length} subtasks…`
   );

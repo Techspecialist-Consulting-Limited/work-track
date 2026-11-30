@@ -67,15 +67,11 @@ export function invitationExpiry(from: Date = new Date()): Date {
 export interface InvitationAssignmentInput {
   email: string;
   role: string;
-  employerOrganisationId: string;
-  workArrangement: string;
-  clientOrganisationId?: string | null;
-  teamId?: string | null;
 }
 
 /**
- * Validates the admin-submitted invitation shape. Organisation existence,
- * kind and active-state checks happen in the server action against the DB.
+ * Validates the admin-submitted invitation shape. The department and client
+ * organisations are checked against the database in the server action.
  */
 export function validateInvitationAssignment(
   input: InvitationAssignmentInput
@@ -85,18 +81,6 @@ export function validateInvitationAssignment(
   }
   if (!(INVITATION_ROLES as readonly string[]).includes(input.role)) {
     return { ok: false, message: "Invitations can only assign the Staff or HR role." };
-  }
-  if (!input.employerOrganisationId) {
-    return { ok: false, message: "Select the employer organisation." };
-  }
-  if (input.workArrangement !== "in_house" && input.workArrangement !== "client_site") {
-    return { ok: false, message: "Select a work arrangement." };
-  }
-  if (input.workArrangement === "client_site" && !input.clientOrganisationId) {
-    return { ok: false, message: "Client-site staff require an assigned client organisation." };
-  }
-  if (input.workArrangement === "in_house" && input.clientOrganisationId) {
-    return { ok: false, message: "In-house staff cannot have a client organisation." };
   }
   return { ok: true };
 }

@@ -1,13 +1,15 @@
 import "server-only";
-import { asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or } from "drizzle-orm";
 import { db } from "./index";
 import {
   clientCategories,
   clientSubcategories,
+  departments,
   employees,
   employeeTeams,
   memberships,
   organisations,
+  organisationServices,
   subtaskStatusHistory,
   taskCategories,
   taskProgressUpdateRevisions,
@@ -40,6 +42,7 @@ import type {
   WorkEntry,
   WorkLogDatabase,
 } from "@/lib/worklog/types";
+import { reportingOptions } from "./reporting-options";
 
 export interface WorkLogScope {
   /** When set, only this employee's records are returned (staff view). */
@@ -89,7 +92,8 @@ export async function loadWorkLogDb(scope: WorkLogScope = {}): Promise<WorkLogDa
       db
         .select()
         .from(timeEntries)
-        .where(inArray(timeEntries.employeeId, employeeIds))
+        // Demonstration records are kept in the database and never presented as work.
+        .where(and(inArray(timeEntries.employeeId, employeeIds), ne(timeEntries.recordSource, "demo")))
         .orderBy(asc(timeEntries.startAt)),
       db.select().from(teams).orderBy(asc(teams.name)),
       db.select().from(employeeTeams).where(inArray(employeeTeams.employeeId, employeeIds)),
@@ -101,6 +105,12 @@ export async function loadWorkLogDb(scope: WorkLogScope = {}): Promise<WorkLogDa
         .orderBy(asc(timeEntryAttachments.createdAt)),
     ]);
 
+  const departmentNames = new Map(
+    (await db.select({ id: departments.id, name: departments.name }).from(departments)).map((row) => [row.id, row.name])
+  );
+  const serviceRows = new Map((await db.select().from(organisationServices)).map((row) => [row.id, row]));
+  const organisationById = new Map(organisationRows.map((row) => [row.id, row]));
+  const reporting = scope.employeeId ? await reportingOptions(db, scope.employeeId) : undefined;
   const employeeNames = new Map(employeeRows.map((row) => [row.id, row.fullName]));
   const categoryNames = new Map(categoryRows.map((row) => [row.id, row.name]));
   const organisationNames = new Map(organisationRows.map((row) => [row.id, row.name]));
@@ -276,14 +286,21 @@ export async function loadWorkLogDb(scope: WorkLogScope = {}): Promise<WorkLogDa
       });
       continue;
     }
-    // Work entries are either in-house (task-linked) or client-site
-    // (category + subcategory pair); the DB check enforces the XOR.
-    const isInHouse = row.taskId != null;
-    const isClientSite = row.clientCategoryId != null && row.clientSubcategoryId != null;
-    if ((!isInHouse && !isClientSite) || !row.workLocation || !row.endAt || row.durationMinutes == null) continue;
+    // The database guarantees a project or service for unified entries, and a task or
+    // client category for older ones.
+    if (!row.workLocation || !row.endAt || row.durationMinutes == null) continue;
+    const organisation = row.organisationId ? organisationById.get(row.organisationId) : undefined;
+    const service = row.serviceId ? serviceRows.get(row.serviceId) : undefined;
     workEntries.push({
       id: row.id,
       employeeId: row.employeeId,
+      recordSource: row.recordSource as WorkEntry["recordSource"],
+      organisationId: row.organisationId ?? undefined,
+      organisationName: organisation?.name,
+      isInternal: organisation?.isInternal,
+      serviceId: row.serviceId ?? undefined,
+      serviceName: service?.name,
+      serviceType: service?.serviceType,
       taskId: row.taskId ?? undefined,
       subtaskId: row.subtaskId ?? undefined,
       clientCategoryId: row.clientCategoryId ?? undefined,
@@ -292,6 +309,7 @@ export async function loadWorkLogDb(scope: WorkLogScope = {}): Promise<WorkLogDa
       startAt: row.startAt.toISOString(),
       endAt: row.endAt.toISOString(),
       workLocation: row.workLocation,
+      workStatus: row.workStatus ?? undefined,
       normalMinutes: row.normalMinutes ?? row.durationMinutes,
       overtimeMinutes: row.overtimeMinutes ?? 0,
       isReportedOvertime: row.isReportedOvertime,
@@ -326,8 +344,10 @@ export async function loadWorkLogDb(scope: WorkLogScope = {}): Promise<WorkLogDa
     recoveryImportId: t.recoveryImportId ?? undefined,
   }));
 
+  // An archived subtask stays visible on the entries that were recorded against it.
+  const referencedSubtasks = new Set(entryRows.map((row) => row.subtaskId));
   const mappedSubtasks: Subtask[] = subtaskRows
-    .filter((row) => !row.archivedAt)
+    .filter((row) => !row.archivedAt || referencedSubtasks.has(row.id))
     .map((row) => ({
       id: row.id,
       taskId: row.taskId,
@@ -375,7 +395,8 @@ export async function loadWorkLogDb(scope: WorkLogScope = {}): Promise<WorkLogDa
     id: e.id,
     name: e.fullName,
     role: e.jobTitle,
-    department: e.department,
+    // The assigned department; the older typed value until one is assigned.
+    department: (e.departmentId ? departmentNames.get(e.departmentId) : undefined) ?? e.department,
     avatarUrl: e.avatarUrl ?? undefined,
     workArrangement: e.workArrangement as Employee["workArrangement"],
     employerOrganisationId: e.employerOrganisationId ?? undefined,
@@ -388,11 +409,24 @@ export async function loadWorkLogDb(scope: WorkLogScope = {}): Promise<WorkLogDa
       : undefined,
   }));
 
-  const mappedOrganisations: Organisation[] = organisationRows.map((row) => ({
+  // A person's own screen is sent only the organisations it can name: those they may report
+  // for, their employer and those their records already refer to. Notes written about an
+  // organisation are for administrators.
+  const known = scope.employeeId
+    ? new Set<string | null | undefined>([
+        ...(reporting ?? []).map((row) => row.id),
+        ...entryRows.map((row) => row.organisationId),
+        ...visibleClientCategories.map((row) => row.clientOrganisationId),
+        ...visibleClientSubcategories.map((row) => row.clientOrganisationId),
+        ...employeeRows.flatMap((row) => [row.employerOrganisationId, row.clientOrganisationId]),
+      ])
+    : null;
+  const mappedOrganisations: Organisation[] = organisationRows.filter((row) => !known || known.has(row.id)).map((row) => ({
     id: row.id,
     name: row.name,
     kind: row.kind as Organisation["kind"],
-    description: row.description ?? undefined,
+    isInternal: row.isInternal,
+    description: known ? undefined : (row.description ?? undefined),
     isActive: row.isActive,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -529,5 +563,6 @@ export async function loadWorkLogDb(scope: WorkLogScope = {}): Promise<WorkLogDa
       createdAt: row.createdAt.toISOString(),
     })),
     statusHistory,
+    reporting,
   };
 }

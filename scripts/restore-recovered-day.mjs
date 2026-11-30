@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import postgres from "postgres";
+import { requireSafeTarget } from "./safety/script-guard.mjs";
 
 const SOURCE_FILE =
   process.env.RECOVERY_SOURCE ?? "C:\\Users\\Tofee\\Downloads\\recovered-data.txt";
@@ -637,6 +638,8 @@ async function run(tx, plan, data, sha256) {
     totals,
   };
 }
+
+await requireSafeTarget({ operation: "insert recovered records", level: "write" });
 
 const { data, sha256 } = await loadSource();
 validateSource(data);

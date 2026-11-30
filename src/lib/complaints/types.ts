@@ -49,9 +49,9 @@ export interface ComplaintEmployee {
   id: string;
   name: string;
   employeeCode: string;
-  team: string;
-  organisation: string;
-  workArrangement: "In-house" | "Client site" | "Hybrid";
+  department: string;
+  jobTitle: string;
+  active: boolean;
 }
 
 export interface ComplaintRecord {
@@ -60,6 +60,8 @@ export interface ComplaintRecord {
   employee: ComplaintEmployee;
   subject: string;
   description: string;
+  /** The project or service the person said the request is about. */
+  relatedService?: { name: string; organisationName: string };
   submittedAt: string;
   lastMessageAt: string;
   status: ComplaintStatus;
@@ -70,18 +72,23 @@ export interface ComplaintRecord {
   statusHistory: ComplaintStatusHistoryEntry[];
 }
 
-export const COMPLAINT_STATUS_LABELS: Record<ComplaintStatus, string> = {
+export const COMPLAINT_STATUSES: ComplaintStatus[] = ["new", "in_progress", "awaiting_staff", "resolved", "reopened"];
+
+/** One stored status, worded for whoever is reading it. */
+export const REQUESTER_STATUS_LABELS: Record<ComplaintStatus, string> = {
+  new: "Open",
+  in_progress: "Open",
+  awaiting_staff: "Reply needed",
+  resolved: "Resolved",
+  reopened: "Open",
+};
+
+export const INBOX_STATUS_LABELS: Record<ComplaintStatus, string> = {
   new: "New",
-  in_progress: "In Progress",
-  awaiting_staff: "Awaiting Staff",
+  in_progress: "In progress",
+  awaiting_staff: "Waiting for employee",
   resolved: "Resolved",
   reopened: "Reopened",
 };
 
-export const COMPLAINT_STATUS_ORDER: ComplaintStatus[] = [
-  "new",
-  "in_progress",
-  "awaiting_staff",
-  "resolved",
-  "reopened",
-];
+export const SUPPORT_LIMITS = { subjectMin: 3, subjectMax: 200, descriptionMin: 10, messageMax: 5000, files: 10 } as const;

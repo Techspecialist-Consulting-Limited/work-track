@@ -1,12 +1,15 @@
 import { Suspense } from "react";
+import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { AuthPending, AuthStatus } from "@/components/auth/AuthShell";
 import { auth } from "@/lib/auth/auth";
-import { identityAccessState } from "@/lib/auth/authorize";
-import { db } from "@/lib/db";
-import { organisations } from "@/lib/db/schema";
-import { and, eq } from "drizzle-orm";
+import { hasPendingEmployeeInvitation, identityAccessState } from "@/lib/auth/authorize";
 import { OnboardingForm } from "./OnboardingForm";
+
+export const metadata: Metadata = { title: "Set up your account" };
+
+export const viewport: Viewport = { themeColor: "#0d0a22", colorScheme: "dark" };
 
 async function OnboardingContent() {
   await connection();
@@ -19,53 +22,29 @@ async function OnboardingContent() {
   const access = await identityAccessState({ oid, tid });
   if (access === "active") redirect("/");
   if (access === "deactivated") {
-    return <BlockedMessage />;
+    return (
+      <AuthStatus
+        title="Account deactivated"
+        body="Your WorkTrack account was deactivated. Ask an administrator to reactivate it before signing in again."
+      />
+    );
   }
-
-  const [clients, employers] = await Promise.all([
-    db
-      .select({ id: organisations.id, name: organisations.name })
-      .from(organisations)
-      .where(and(eq(organisations.kind, "client"), eq(organisations.isActive, true)))
-      .orderBy(organisations.name),
-    db
-      .select({ id: organisations.id, name: organisations.name })
-      .from(organisations)
-      .where(and(eq(organisations.kind, "employer"), eq(organisations.isActive, true)))
-      .orderBy(organisations.name),
-  ]);
+  // Invited people finish setup through their link, not self-service.
+  if (await hasPendingEmployeeInvitation(user?.email)) redirect("/auth/complete");
 
   return (
-    <OnboardingForm
-      initialName={user?.name ?? ""}
-      clients={clients}
-      employers={employers}
-    />
-  );
-}
-
-function BlockedMessage() {
-  return (
-    <main className="grid min-h-dvh place-items-center bg-[#F7F6FC] px-5">
-      <div className="w-full max-w-sm rounded-3xl border border-[#EAE8F2] bg-white p-6 text-center shadow-sm">
-        <h1 className="text-lg font-bold text-[#17172B]">Account deactivated</h1>
-        <p className="mt-2 text-sm leading-5 text-[#666783]">
-          Your WorkTrack account was deactivated. Ask an administrator to reactivate it before signing in again.
-        </p>
-      </div>
-    </main>
+    <AuthStatus
+      title="Set up your account"
+      body="Confirm your details to start recording your work. An administrator assigns your department and any client access."
+    >
+      <OnboardingForm initialName={user?.name ?? ""} />
+    </AuthStatus>
   );
 }
 
 export default function OnboardingPage() {
   return (
-    <Suspense
-      fallback={
-        <main className="grid min-h-dvh place-items-center bg-[#F7F6FC] text-[12px] text-[#737A96]">
-          Loading…
-        </main>
-      }
-    >
+    <Suspense fallback={<AuthPending label="Loading…" />}>
       <OnboardingContent />
     </Suspense>
   );

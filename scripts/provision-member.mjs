@@ -10,8 +10,9 @@
 // applications → Users and groups, or the `oid` claim in a sign-in token).
 // Tenant defaults to ENTRA_TENANT_ID.
 import postgres from "postgres";
+import { requireSafeTarget, sslFor } from "./safety/script-guard.mjs";
 
-const [role, employeeCode, oid, tenantOverride] = process.argv.slice(2);
+const [role, employeeCode, oid, tenantOverride] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const tenantId = tenantOverride || process.env.ENTRA_TENANT_ID;
 
 if (!["staff", "hr", "chairman"].includes(role) || !oid || !tenantId) {
@@ -23,13 +24,15 @@ if (role === "staff" && !employeeCode) {
   process.exit(1);
 }
 
-const client = postgres(process.env.DATABASE_URL, { ssl: "require", max: 1 });
+await requireSafeTarget({ operation: "create or update a membership", level: "write" });
+
+const client = postgres(process.env.DATABASE_URL, { ssl: sslFor(process.env.DATABASE_URL), max: 1 });
 
 const emp = employeeCode
   ? (await client`SELECT id FROM employees WHERE employee_code = ${employeeCode} LIMIT 1`)[0]
   : null;
 if (employeeCode && !emp) {
-  console.error(`No employee with code "${employeeCode}". Seed first (scripts/seed.mts).`);
+  console.error(`No employee with code "${employeeCode}". Create it with scripts/create-employee.mjs.`);
   process.exit(1);
 }
 

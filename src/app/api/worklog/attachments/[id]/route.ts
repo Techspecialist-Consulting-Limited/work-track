@@ -16,7 +16,7 @@ async function loadAttachment(id: string) {
 
 function canAccess(membership: { role: string; employeeId: string | null }, row: { employeeId: string }) {
   if (membership.role === "hr" || membership.role === "chairman") return true;
-  return membership.role === "staff" && membership.employeeId === row.employeeId;
+  return membership.employeeId === row.employeeId;
 }
 
 /**
@@ -56,7 +56,7 @@ export async function DELETE(request: Request, { params }: Params) {
   try {
     const membership = await getRequestMembership(request);
     if (!membership) throw new AuthzError(401, "Authentication required.");
-    if (membership.role !== "staff" || !membership.employeeId) {
+    if (membership.role === "chairman" || !membership.employeeId) {
       throw new AuthzError(403, "Only the uploader can remove a pending attachment.");
     }
     const { id } = await params;

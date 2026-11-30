@@ -1,5 +1,7 @@
 import ExcelJS from "exceljs";
+import { workStatusLabel } from "./work-status";
 import { WORK_LOCATION_LABELS, TASK_STATUS_LABELS } from "./config";
+import { timeCoverage } from "./coverage";
 import { dateKeyOf, durationMinutes, formatDateLabel } from "./time";
 import { filterEntries, getTaskProjectName, type RangeFilter } from "./selectors";
 import type { EmployeeId, WorkLogDatabase, WorkEntry } from "./types";
@@ -50,20 +52,21 @@ function entryRow(db: WorkLogDatabase, e: WorkEntry) {
     date: formatDateLabel(dateKeyOf(e.startAt)),
     employee: employee?.name ?? e.employeeId,
     employer: employee?.employerOrganisationName ?? "",
-    client: clientOrg?.name ?? "",
+    // Unified entries name their organisation; TechSpecialist's own work has no client.
+    client: e.serviceName ? (e.isInternal ? "" : (e.organisationName ?? "")) : (clientOrg?.name ?? ""),
     category: clientCategory?.name ?? "",
     subcategory: clientSubcategory?.name ?? "",
     team: team?.name ?? "",
     task: task?.title ?? "",
-    project: task ? getTaskProjectName(db, task) : "",
+    project: e.serviceName ?? (task ? getTaskProjectName(db, task) : ""),
     projectDescription: project?.description ?? "",
     subtask: subtask?.title ?? "",
     taskDescription: task?.description ?? "",
     subtaskDescription: subtask?.description ?? "",
     description: e.description,
     location: WORK_LOCATION_LABELS[e.workLocation],
-    /** Work entries do not own status; this is the task's current status. */
-    taskStatus: task ? TASK_STATUS_LABELS[task.currentStatus] : "",
+    /** Only the status recorded on the entry: a task's status today is on the Tasks sheet. */
+    workStatus: workStatusLabel(e.workStatus),
     start: excelLocalDateTime(e.startAt),
     end: excelLocalDateTime(e.endAt),
     durationHours: hours(durationMinutes(e.startAt, e.endAt)),
@@ -102,6 +105,8 @@ export async function buildWorkLogWorkbook(db: WorkLogDatabase, filter: RangeFil
   const entries = filterEntries(db, filter);
   const teamMembers = teamEmployeeIds(db, filter);
   const orgMembers = orgEmployeeIds(db, filter);
+  // Anyone with work reported for the organisation belongs on the summary and break sheets too.
+  if (orgMembers) for (const entry of entries) orgMembers.add(entry.employeeId);
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
 
@@ -109,7 +114,7 @@ export async function buildWorkLogWorkbook(db: WorkLogDatabase, filter: RangeFil
   const logSheet = workbook.addWorksheet("Work Log");
   styleSheet(
     logSheet,
-    ["Date", "Employee", "Employer", "Client", "Category", "Subcategory", "Team", "Project", "Project description", "Subtask", "Work performed", "Start", "End", "Location", "Status", "Duration (h)", "Overtime (h)", "Reported overtime", "Evidence"],
+    ["Date", "Employee", "Employer", "Client", "Category", "Subcategory", "Team", "Project", "Project description", "Subtask", "Work performed", "Start", "End", "Location", "Work status", "Duration (h)", "Overtime (h)", "Reported overtime", "Evidence"],
     [14, 20, 24, 22, 20, 22, 18, 30, 30, 24, 40, 8, 8, 12, 14, 12, 13, 17, 30]
   );
   const logEntries = [...entries].sort((a, b) =>
@@ -117,7 +122,7 @@ export async function buildWorkLogWorkbook(db: WorkLogDatabase, filter: RangeFil
   );
   for (const e of logEntries) {
     const r = entryRow(db, e);
-    logSheet.addRow([r.date, r.employee, r.employer, r.client, r.category, r.subcategory, r.team, r.project, r.projectDescription, r.subtask, r.description, r.start, r.end, r.location, r.taskStatus, r.durationHours, r.overtimeHours, r.reportedOvertime, r.evidence]);
+    logSheet.addRow([r.date, r.employee, r.employer, r.client, r.category, r.subcategory, r.team, r.project, r.projectDescription, r.subtask, r.description, r.start, r.end, r.location, r.workStatus, r.durationHours, r.overtimeHours, r.reportedOvertime, r.evidence]);
   }
   logSheet.getColumn(12).numFmt = "hh:mm";
   logSheet.getColumn(13).numFmt = "hh:mm";
@@ -155,8 +160,8 @@ export async function buildWorkLogWorkbook(db: WorkLogDatabase, filter: RangeFil
   const summarySheet = workbook.addWorksheet("Employee Summary");
   styleSheet(
     summarySheet,
-    ["Employee", "Department", "Entries", "Total logged (h)", "Normal (h)", "Overtime (h)", "Break (h)", "Office (h)", "Home (h)", "Other (h)", "Unknown (h)", "Office share"],
-    [20, 22, 10, 17, 12, 13, 12, 12, 12, 12, 12, 13]
+    ["Employee", "Department", "Entries", "Total logged (h)", "Normal (h)", "Overtime (h)", "Break (h)", "Office (h)", "Home (h)", "Other (h)", "Unknown (h)", "Office share", "Time covered (h)", "Overlap (h)"],
+    [20, 22, 10, 17, 12, 13, 12, 12, 12, 12, 12, 13, 17, 12]
   );
   for (const emp of db.employees) {
     if (filter.employeeId && filter.employeeId !== "all" && filter.employeeId !== emp.id) continue;
@@ -186,6 +191,8 @@ export async function buildWorkLogWorkbook(db: WorkLogDatabase, filter: RangeFil
       hours(other),
       hours(unknown),
       total > 0 ? Math.round((office / total) * 1000) / 10 : 0,
+      hours(timeCoverage(mine).coveredMinutes),
+      hours(timeCoverage(mine).overlapMinutes),
     ]);
   }
 

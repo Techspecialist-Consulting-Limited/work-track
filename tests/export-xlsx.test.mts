@@ -182,7 +182,7 @@ test("workbook is genuine OOXML that an Excel parser can read back", async () =>
     "Start",
     "End",
     "Location",
-    "Status",
+    "Work status",
     "Duration (h)",
     "Overtime (h)",
     "Reported overtime",
@@ -198,6 +198,17 @@ test("workbook is genuine OOXML that an Excel parser can read back", async () =>
   assert.equal(alexRow[10], "Cut over database");
   assert.equal(alexRow[11], "Migrated the staging database");
   assert.equal(alexRow[16], 2);
+});
+
+test("an entry's status is only the one recorded on it, never its task's status", async () => {
+  const db = database();
+  db.entries[0].workStatus = "pending";
+  const workbook = await buildWorkLogWorkbook(db, { fromKey: "2026-11-01", toKey: "2026-11-30" });
+  const rows = (workbook.getWorksheet("Work Log")!.getSheetValues() as unknown[][]).slice(2).filter(Boolean);
+  const status = (name: string) => rows.find((row) => row[2] === name)![15];
+  assert.deepEqual([status("Alex Doe"), status("Sam Lee")], ["Pending", "Not recorded"], "Sam's task is done today; the entry says nothing");
+  const tasks = (workbook.getWorksheet("Tasks")!.getSheetValues() as unknown[][]).slice(2).filter(Boolean);
+  assert.ok(tasks.some((row) => row[5] === "Done"), "the task keeps its own status on the Tasks sheet");
 });
 
 test("export respects the team filter on entries, breaks and summaries", async () => {
