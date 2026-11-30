@@ -1,0 +1,198 @@
+/* The one notification card: centred, with its meaning in the icon and the primary button. */
+
+dialog.wn {
+  position: fixed;
+  inset: 0;
+  width: min(25rem, calc(100vw - 2rem));
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 1.25rem;
+  background: #fff;
+  color: #12153d;
+  box-shadow: 0 30px 70px -20px rgba(18, 21, 61, 0.45);
+}
+
+dialog.wn[open] {
+  animation: wn-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+dialog.wn::backdrop {
+  background: rgba(18, 21, 61, 0.42);
+}
+
+.wn[data-tone="success"] { --wn-wash: #e4f6ea; --wn-ink: #0f6537; }
+.wn[data-tone="error"] { --wn-wash: #fde8ed; --wn-ink: #a8142c; }
+.wn[data-tone="warning"] { --wn-wash: #fff0d6; --wn-ink: #784900; }
+.wn[data-tone="info"] { --wn-wash: #ede8ff; --wn-ink: #4527c0; }
+
+.wn-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1.75rem 1.5rem 1.5rem;
+  text-align: center;
+}
+
+.wn-icon {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-bottom: 0.25rem;
+  border-radius: 50%;
+  background: var(--wn-wash);
+  color: var(--wn-ink);
+}
+
+.wn-card h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.wn-card p {
+  margin: 0;
+  color: #484d70;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.wn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  width: 100%;
+  margin-top: 0.875rem;
+}
+
+.wn-button {
+  flex: 1 1 8rem;
+  min-height: 2.875rem;
+  padding: 0 1rem;
+  border: 1px solid #d6d1ec;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #12153d;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wn-button--primary {
+  border-color: #4b2bdc;
+  background: #4b2bdc;
+  color: #fff;
+}
+
+.wn[data-tone="error"] .wn-button--primary {
+  border-color: #a8142c;
+  background: #a8142c;
+}
+
+.wn-button:focus-visible {
+  outline: 3px solid #4b2bdc;
+  outline-offset: 2px;
+}
+
+/* The last step of a form: the attachment choice, then save. */
+dialog.wn--submit {
+  width: min(28rem, calc(100vw - 2rem));
+}
+
+.wn--submit .wn-card {
+  position: relative;
+}
+
+/* "Back" stays small, so the action that saves is the one that stands out. */
+.wn--submit .wn-actions .wn-button:first-child {
+  flex: 0 1 6.5rem;
+}
+
+.wn--submit .wn-button--primary {
+  flex: 1 1 15rem;
+}
+
+.wn-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #484d70;
+  cursor: pointer;
+}
+
+.wn-close:hover {
+  background: #f1eefd;
+}
+
+.wn-close:focus-visible {
+  outline: 3px solid #4b2bdc;
+}
+
+.wn-attach {
+  display: grid;
+  gap: 0.625rem;
+  width: 100%;
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.wn-attach > div:first-child {
+  display: grid;
+  justify-items: center;
+}
+
+.wn-attach .wl-attach {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  color: #484d70;
+  text-align: center;
+}
+
+.wn-attach .ws-input {
+  min-height: 2.75rem;
+}
+
+.wn-button--primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.wn-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@keyframes wn-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.wn[open] {
+    animation: none;
+  }
+}

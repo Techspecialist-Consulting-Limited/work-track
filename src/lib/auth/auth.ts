@@ -1,8 +1,7 @@
-import NextAuth from "next-auth";
+import NextAuth, { type NextAuthConfig } from "next-auth";
 import { cookies } from "next/headers";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
-
-const LOGIN_ROLE_COOKIE = "wt_login_role";
+import { LOGIN_ROLE_COOKIE } from "./cookies";
 
 const tenantId = process.env.ENTRA_TENANT_ID;
 const clientId = process.env.ENTRA_CLIENT_ID;
@@ -14,33 +13,44 @@ if (!tenantId || !clientId || !clientSecret) {
   console.warn("[auth] ENTRA_* env vars missing — Microsoft sign-in will not work.");
 }
 
+const providers: NextAuthConfig["providers"] = [
+  MicrosoftEntraID({
+    clientId: clientId ?? "",
+    clientSecret: clientSecret ?? "",
+    issuer: `https://login.microsoftonline.com/${tenantId}/v2.0`,
+    authorization: {
+      params: {
+        scope: "openid profile email",
+      },
+    },
+    profile(profile) {
+      return {
+        id: profile.oid ?? profile.sub,
+        name: profile.name,
+        email: profile.email ?? profile.preferred_username,
+      };
+    },
+  }),
+];
+
+// Development-only mock accounts. Production builds drop this branch entirely.
+if (process.env.NODE_ENV !== "production") {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { devProviders } = require("./dev/provider") as typeof import("./dev/provider");
+  providers.push(...devProviders());
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [
-    MicrosoftEntraID({
-      clientId: clientId ?? "",
-      clientSecret: clientSecret ?? "",
-      issuer: `https://login.microsoftonline.com/${tenantId}/v2.0`,
-      authorization: {
-        params: {
-          scope: "openid profile email",
-        },
-      },
-      profile(profile) {
-        return {
-          id: profile.oid ?? profile.sub,
-          name: profile.name,
-          email: profile.email ?? profile.preferred_username,
-        };
-      },
-    }),
-  ],
+  providers,
   session: { strategy: "jwt" },
   callbacks: {
-    async jwt({ token, account, profile }) {
+    async jwt({ token, user, account, profile }) {
       if (account) {
         token.oid = (profile as { oid?: string } | undefined)?.oid ?? account.providerAccountId;
-        token.tid = (profile as { tid?: string } | undefined)?.tid ?? tenantId;
-        // The role picked on /login travels in a short-lived cookie.
+        token.tid =
+          (profile as { tid?: string } | undefined)?.tid ?? (user as { tid?: string } | undefined)?.tid ?? tenantId;
+        // Invitation sign-ins carry the invited role in a short-lived cookie.
+        // Ordinary sign-ins carry none: roles come from the database.
         const store = await cookies();
         const role = store.get(LOGIN_ROLE_COOKIE)?.value;
         if (role === "staff" || role === "hr" || role === "chairman") {
@@ -60,5 +70,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   pages: {
     signIn: "/login",
+    // Failed sign-ins return to the landing page, which explains what happened.
+    error: "/login",
   },
 });

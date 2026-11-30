@@ -50,10 +50,11 @@ export async function GET(request: Request) {
  *
  * Mobile self-service staff registration — the same business logic as the
  * web /onboarding flow. Bearer token proves the Entra identity; the client
- * supplies only arrangement/client/profile fields. Employee, membership,
- * team and org assignment are all created server-side in one transaction.
+ * supplies only profile fields. Employee and membership are created
+ * server-side in one transaction. Client access is given by an
+ * administrator, so older clients' arrangement and client fields are ignored.
  *
- * Body: { workArrangement, clientOrganisationId?, jobTitle?, department? }
+ * Body: { jobTitle?, department? }
  */
 export async function POST(request: Request) {
   await connection();
@@ -77,8 +78,6 @@ export async function POST(request: Request) {
     const result = await completeStaffOnboarding(
       { oid: identity.oid, tid: identity.tid, name: identity.name },
       {
-        workArrangement: body.workArrangement as string | undefined,
-        clientOrganisationId: body.clientOrganisationId as string | null | undefined,
         jobTitle: body.jobTitle as string | undefined,
         department: body.department as string | undefined,
       }

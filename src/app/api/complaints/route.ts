@@ -11,66 +11,36 @@ import {
   uploadAttachmentObject,
   validateAttachmentFile,
 } from "@/lib/complaints/attachments";
-import {
-  canManageComplaintsMembership,
-  createComplaintRecord,
-  getComplaintRecords,
-  type ComplaintActor,
-} from "@/lib/complaints/server";
+import { listScope, requesterId, supportView } from "@/lib/complaints/access";
+import { countUnread, createComplaintRecord, getComplaintRecords, newRequestProblem, supportActor } from "@/lib/complaints/server";
+import { SUPPORT_LIMITS } from "@/lib/complaints/types";
 
-function actorFromMembership(m: NonNullable<Awaited<ReturnType<typeof getRequestMembership>>>): ComplaintActor {
-  const name = m.employee?.fullName ?? m.user.name ?? (m.role === "chairman" ? "Chairman" : "User");
-  const roleLabel =
-    m.role === "chairman" ? "Chairman" : m.role === "hr" ? "HR" : m.isConfigAdmin ? "Config admin" : "Staff";
-  return {
-    membershipId: m.membershipId,
-    role: m.role,
-    isConfigAdmin: m.isConfigAdmin,
-    employeeId: m.employeeId,
-    name,
-    roleLabel,
-  };
-}
-
+/** Support requests. The table and path keep their earlier name, "complaints". */
 export async function GET(request: Request) {
   await connection();
   try {
     const membership = await getRequestMembership(request);
     if (!membership) return NextResponse.json({ ok: false, message: "Authentication required." }, { status: 401 });
 
-    const summary = new URL(request.url).searchParams.get("summary") === "1";
+    const params = new URL(request.url).searchParams;
+    const scope = listScope(membership, supportView(params.get("view")));
+    if (!scope) return NextResponse.json({ ok: false, message: "You do not have access to these requests." }, { status: 403 });
 
-    const canManage = await canManageComplaintsMembership(membership);
-    if (canManage) {
-      if (summary) {
-        const complaints = await getComplaintRecords({ type: "management" });
-        return NextResponse.json({
-          ok: true,
-          scope: "management",
-          unread: complaints.filter((c) => c.unreadByManagement).length,
-        });
-      }
-      const complaints = await getComplaintRecords({ type: "management" });
-      return NextResponse.json({ ok: true, complaints, scope: "management" });
+    if (params.get("summary") === "1") {
+      return NextResponse.json({
+        ok: true,
+        scope: scope.type,
+        unread: await countUnread(scope),
+        // Administrators are also told what is waiting in the inbox.
+        ...(membership.isConfigAdmin ? { inboxUnread: await countUnread({ type: "management" }) } : {}),
+      });
     }
-    if (membership.role === "staff" && membership.employeeId) {
-      if (summary) {
-        const complaints = await getComplaintRecords({ type: "staff", employeeId: membership.employeeId });
-        return NextResponse.json({
-          ok: true,
-          scope: "staff",
-          unread: complaints.filter((c) => c.unreadByStaff).length,
-        });
-      }
-      const complaints = await getComplaintRecords({ type: "staff", employeeId: membership.employeeId });
-      return NextResponse.json({ ok: true, complaints, scope: "staff" });
-    }
-    return NextResponse.json({ ok: false, message: "You do not have access to complaints." }, { status: 403 });
+    return NextResponse.json({ ok: true, complaints: await getComplaintRecords(scope), scope: scope.type });
   } catch (error) {
     if (error instanceof AuthzError) {
       return NextResponse.json({ ok: false, message: error.message }, { status: error.status });
     }
-    return NextResponse.json({ ok: false, message: "Could not load complaints." }, { status: 500 });
+    return NextResponse.json({ ok: false, message: "Could not load requests." }, { status: 500 });
   }
 }
 
@@ -79,14 +49,16 @@ export async function POST(request: Request) {
   try {
     const membership = await getRequestMembership(request);
     if (!membership) return NextResponse.json({ ok: false, message: "Authentication required." }, { status: 401 });
-    if (membership.role !== "staff" || !membership.employeeId) {
-      return NextResponse.json({ ok: false, message: "Only staff can submit complaints." }, { status: 403 });
+    const employeeId = requesterId(membership);
+    if (!employeeId) {
+      return NextResponse.json({ ok: false, message: "Support requests are sent from a staff workspace." }, { status: 403 });
     }
 
     const isMultipart = (request.headers.get("content-type") ?? "").includes("multipart/form-data");
 
     let subject = "";
     let description = "";
+    let serviceId = "";
     let files: File[] = [];
     let attachmentIds: string[] = [];
 
@@ -94,20 +66,26 @@ export async function POST(request: Request) {
       const form = await request.formData();
       subject = String(form.get("subject") ?? "");
       description = String(form.get("description") ?? "");
+      serviceId = String(form.get("serviceId") ?? "");
       files = form.getAll("files").filter((entry): entry is File => entry instanceof File);
     } else {
       const body = (await request.json().catch(() => ({}))) as {
-        subject?: string;
-        description?: string;
-        attachmentIds?: string[];
-      };
-      subject = body.subject ?? "";
-      description = body.description ?? "";
-      attachmentIds = Array.isArray(body.attachmentIds) ? body.attachmentIds : [];
+        subject?: unknown;
+        description?: unknown;
+        serviceId?: unknown;
+        attachmentIds?: unknown;
+      } | null;
+      subject = String(body?.subject ?? "");
+      description = String(body?.description ?? "");
+      serviceId = String(body?.serviceId ?? "");
+      attachmentIds = Array.isArray(body?.attachmentIds) ? body.attachmentIds.map(String) : [];
     }
 
+    const problem = newRequestProblem(subject, description);
+    if (problem) return NextResponse.json({ ok: false, message: problem }, { status: 400 });
+
     // Fail before creating anything if attachments were requested but storage
-    // is unavailable — a complaint with silently missing evidence is worse
+    // is unavailable — a request with silently missing evidence is worse
     // than a clear "try again" error.
     const config = files.length ? getStorageConfig() : null;
     if (files.length && !config) {
@@ -116,30 +94,34 @@ export async function POST(request: Request) {
         { status: 503 }
       );
     }
+    if (files.length > SUPPORT_LIMITS.files) {
+      return NextResponse.json({ ok: false, message: `Attach up to ${SUPPORT_LIMITS.files} files.` }, { status: 400 });
+    }
 
-    // Validate every file up front so obviously invalid files never produce a
-    // half-saved complaint either.
+    // Every file is checked up front, so an unacceptable one is never dropped without saying so.
     const prepared: { bytes: ArrayBuffer; name: string; mimeType: string }[] = [];
-    for (const file of files.slice(0, 10)) {
+    for (const file of files) {
       const bytes = await file.arrayBuffer();
       const check = validateAttachmentFile(file.name, file.type, bytes.byteLength);
-      if (check.ok && check.mimeType) {
-        prepared.push({ bytes, name: file.name, mimeType: check.mimeType });
+      if (!check.ok || !check.mimeType) {
+        return NextResponse.json({ ok: false, message: check.message ?? `${file.name} cannot be attached.` }, { status: 400 });
       }
+      prepared.push({ bytes, name: file.name, mimeType: check.mimeType });
     }
 
     const result = await createComplaintRecord({
-      employeeId: membership.employeeId,
+      employeeId,
       subject,
       description,
+      serviceId,
       attachmentIds,
-      actor: actorFromMembership(membership),
+      actor: supportActor(membership, "staff"),
     });
 
     if (!result.ok) return NextResponse.json(result, { status: 400 });
 
     // Multipart submissions may carry files — store them against the opening
-    // message so they appear with the complaint in the admin view.
+    // message so they appear with the request in the inbox.
     let uploadWarning: string | null = null;
     if (config) {
       let skipped = 0;
@@ -156,7 +138,7 @@ export async function POST(request: Request) {
           id,
           complaintId: result.complaintId,
           messageId: result.messageId,
-          employeeId: membership.employeeId,
+          employeeId,
           fileName: sanitizeFileName(file.name),
           mimeType: file.mimeType,
           sizeBytes: file.bytes.byteLength,
@@ -164,7 +146,9 @@ export async function POST(request: Request) {
           uploadedByMembershipId: membership.membershipId,
         });
       }
-      if (skipped) uploadWarning = `${skipped} attachment${skipped === 1 ? "" : "s"} could not be uploaded.`;
+      if (skipped) {
+        uploadWarning = `${skipped} attachment${skipped === 1 ? "" : "s"} could not be uploaded. You can add ${skipped === 1 ? "it" : "them"} in a reply.`;
+      }
     }
 
     return NextResponse.json({ ...result, ...(uploadWarning ? { warning: uploadWarning } : {}) });
@@ -172,6 +156,6 @@ export async function POST(request: Request) {
     if (error instanceof AuthzError) {
       return NextResponse.json({ ok: false, message: error.message }, { status: error.status });
     }
-    return NextResponse.json({ ok: false, message: "Could not submit complaint." }, { status: 500 });
+    return NextResponse.json({ ok: false, message: "Could not send your request." }, { status: 500 });
   }
 }

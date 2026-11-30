@@ -1,11 +1,14 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { eq, and, or, isNull, sql } from "drizzle-orm";
+import { eq, and, or, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { auth } from "./auth";
 import { bearerTokenFrom, EntraTokenError, verifyWorkTrackBearerToken } from "./entra-token";
-import { selectMembershipRole, type WorkTrackRole } from "./identity";
+import { pickWebRole, selectMembershipRole, type WorkTrackRole } from "./identity";
+import { WORKSPACE_ROLE_COOKIE } from "./cookies";
+import { invitationStatus, normalizeEmail } from "@/lib/worklog/invitations";
 import { db } from "@/lib/db";
-import { employees, employeeTeams, invitations, memberships, teams } from "@/lib/db/schema";
+import { auditEvents, employees, employeeTeams, invitations, memberships } from "@/lib/db/schema";
 
 export type { WorkTrackRole } from "./identity";
 export type ManagementRole = "hr" | "chairman";
@@ -124,12 +127,11 @@ export async function getMembership(): Promise<WorkTrackMembership | null> {
   const sessionRole = (user as { role?: string }).role;
   if (!tid || !oid) return null;
 
-  return resolveMembership({
-    tid,
-    oid,
-    requestedRole: sessionRole,
-    user: { id: user.id ?? "", name: user.name, email: user.email },
-  });
+  const chosenRole = (await cookies()).get(WORKSPACE_ROLE_COOKIE)?.value;
+  const rows = await fetchMembershipRows(tid, oid);
+  const role = pickWebRole(rows, [chosenRole, sessionRole]);
+  const row = role ? pickMembership(rows, role) : null;
+  return row ? toMembership(row, { id: user.id ?? "", name: user.name, email: user.email }) : null;
 }
 
 /**
@@ -291,95 +293,6 @@ export async function isEmployeeInTeam(employeeId: string, teamId: string): Prom
   return rows.length > 0;
 }
 
-/** The default team, used for auto-provisioned staff who have no department. */
-export async function getDefaultTeamId(): Promise<string | null> {
-  const rows = await db
-    .select({ id: teams.id })
-    .from(teams)
-    .where(and(eq(teams.isDefault, true), eq(teams.isActive, true)))
-    .limit(1);
-  return rows[0]?.id ?? null;
-}
-
-/**
- * Self-service provisioning: the Entra app registration is single-tenant, so a
- * successful Microsoft sign-in already means "company account". Staff and HR
- * memberships are created on first login (with an employee record, since HR
- * can also log tasks). Chairman stays manual-only via
- * scripts/provision-member.mjs.
- */
-export async function autoProvisionMembership(
-  user: { oid?: string; tid?: string; name?: string | null; email?: string | null },
-  role: WorkTrackRole
-): Promise<WorkTrackMembership | null> {
-  if (role === "chairman" || !user.oid || !user.tid) return null;
-
-  const employeeCode = `emp-${user.oid.slice(0, 8)}`;
-  const fullName =
-    user.name?.trim() ||
-    user.email?.split("@")[0].replace(/[._-]+/g, " ") ||
-    "Team Member";
-
-  let employeeId =
-    (
-      await db
-        .select({ id: employees.id })
-        .from(employees)
-        .where(eq(employees.employeeCode, employeeCode))
-        .limit(1)
-    )[0]?.id ?? null;
-
-  if (!employeeId) {
-    employeeId =
-      (
-        await db
-          .insert(employees)
-          .values({ employeeCode, fullName, jobTitle: "Team Member", department: "" })
-          .returning({ id: employees.id })
-      )[0]?.id ?? null;
-  }
-  if (!employeeId) return null;
-
-  // Auto-provisioned staff land in the default team so they can log work
-  // immediately; an admin reassigns them later.
-  const defaultTeamId = await getDefaultTeamId();
-  if (defaultTeamId) {
-    await db
-      .insert(employeeTeams)
-      .values({ employeeId, teamId: defaultTeamId })
-      .onConflictDoNothing();
-  }
-
-  await db
-    .insert(memberships)
-    .values({
-      role,
-      microsoftTenantId: user.tid,
-      microsoftObjectId: user.oid,
-      employeeId,
-      isActive: true,
-      activeTeamId: defaultTeamId,
-    })
-    .onConflictDoNothing();
-
-  // Existing membership without an active team (e.g. re-login) gets the default.
-  if (defaultTeamId) {
-    await db
-      .update(memberships)
-      .set({ activeTeamId: defaultTeamId, updatedAt: new Date() })
-      .where(
-        and(
-          eq(memberships.microsoftTenantId, user.tid),
-          eq(memberships.microsoftObjectId, user.oid),
-          eq(memberships.role, role),
-          isNull(memberships.activeTeamId)
-        )
-      );
-  }
-
-  return getMembership();
-}
-
 /**
  * Classifies an Entra identity's WorkTrack access state regardless of
  * active flags — used during sign-in to distinguish "never registered"
@@ -420,70 +333,79 @@ export async function identityAccessState(identity: {
   return anyUsable ? "active" : "deactivated";
 }
 
-/** True if the user already holds ANY active membership (any role). */
-export async function hasAnyMembership(user: {
+/**
+ * Redeems a pending chairman invitation (issued by HR/chairman, matched on the
+ * signed-in Entra email — there is no link for these). Revoked and expired
+ * invitations are refused, and an identity that already has a chairman row,
+ * active or not, is left untouched. Returns true when access was granted.
+ */
+export async function redeemChairmanInvitation(user: {
   oid?: string;
   tid?: string;
+  email?: string | null;
 }): Promise<boolean> {
-  if (!user.oid || !user.tid) return false;
-  const rows = await db
-    .select({ id: memberships.id })
-    .from(memberships)
-    .where(
-      and(
-        eq(memberships.microsoftTenantId, user.tid),
-        eq(memberships.microsoftObjectId, user.oid),
-        eq(memberships.isActive, true)
-      )
-    )
-    .limit(1);
-  return rows.length > 0;
-}
-
-/**
- * Redeem a pending invitation: the invited email must match the signed-in
- * Entra account exactly (case-insensitive). Creates the membership and marks
- * the invitation accepted. Returns the resolved membership or null.
- */
-export async function redeemInvitation(
-  user: { oid?: string; tid?: string; email?: string | null },
-  role: WorkTrackRole
-): Promise<WorkTrackMembership | null> {
-  if (!user.oid || !user.tid || !user.email) return null;
-  const email = user.email.trim().toLowerCase();
+  if (!user.oid || !user.tid || !user.email) return false;
 
   const invite = (
     await db
-      .select({ id: invitations.id })
+      .select()
       .from(invitations)
       .where(
-        and(
-          eq(invitations.email, email),
-          eq(invitations.role, role),
-          isNull(invitations.acceptedAt)
-        )
+        and(eq(invitations.email, normalizeEmail(user.email)), eq(invitations.role, "chairman"))
       )
       .limit(1)
   )[0];
-  if (!invite) return null;
+  if (!invite || invitationStatus(invite) !== "pending") return false;
+  // Only an administrator may grant Chairman access.
+  if (invite.invitedByMembershipId) {
+    const inviter = (
+      await db.select({ isAdmin: memberships.isConfigAdmin, isActive: memberships.isActive }).from(memberships)
+        .where(eq(memberships.id, invite.invitedByMembershipId)).limit(1)
+    )[0];
+    if (!inviter?.isAdmin || !inviter.isActive) return false;
+  }
 
-  await db
+  const inserted = await db
     .insert(memberships)
     .values({
-      role,
+      role: "chairman",
       microsoftTenantId: user.tid,
       microsoftObjectId: user.oid,
       employeeId: null,
       isActive: true,
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: memberships.id });
+  if (inserted.length === 0) return false;
+  await db.insert(auditEvents).values({
+    action: "member.invite_accept",
+    entityType: "invitation",
+    entityId: invite.id,
+    newValues: { role: "chairman", membershipId: inserted[0].id },
+  });
 
   await db
     .update(invitations)
     .set({ acceptedAt: new Date(), updatedAt: new Date() })
     .where(eq(invitations.id, invite.id));
 
-  return getMembership();
+  return true;
+}
+
+/** True when a staff/HR invitation link is still waiting to be used by this email. */
+export async function hasPendingEmployeeInvitation(email: string | null | undefined): Promise<boolean> {
+  if (!email) return false;
+  const rows = await db
+    .select()
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.email, normalizeEmail(email)),
+        inArray(invitations.role, ["staff", "hr"]),
+        isNotNull(invitations.tokenHash)
+      )
+    );
+  return rows.some((invite) => invitationStatus(invite) === "pending");
 }
 
 /** Page-level guard: resolves membership and enforces the allowed roles. */
@@ -511,9 +433,3 @@ export async function requireConfigAdminPage(): Promise<WorkTrackMembership> {
   }
   return membership;
 }
-
-/** The role the user selected at login — stored in a short-lived signed cookie. */
-export const LOGIN_ROLE_COOKIE = "wt_login_role";
-export const LOGIN_ROLE_MAX_AGE = 60 * 15; // 15 minutes
-export const INVITE_TOKEN_COOKIE = "wt_invite_token";
-export const INVITE_TOKEN_MAX_AGE = 60 * 30; // 30 minutes

@@ -1,11 +1,13 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { assertAppDataAccess, databaseTarget } from "../env/environment.mjs";
 import * as schema from "./schema";
 
 function createDb(connectionString: string) {
   // Single shared pool for the server runtime (Vercel serverless safe).
   const client = postgres(connectionString, {
-    ssl: "require",
+    // Hosted databases require TLS; a development database on this machine has none.
+    ssl: databaseTarget(connectionString).kind === "local" ? false : "require",
     max: 5,
     idle_timeout: 20,
     connect_timeout: 15,
@@ -27,6 +29,8 @@ function getDb(): Db {
   if (!connectionString) {
     throw new Error("DATABASE_URL is not set");
   }
+  // Development, tests and preview deployments may never reach production.
+  assertAppDataAccess();
   instance = createDb(connectionString);
   return instance;
 }

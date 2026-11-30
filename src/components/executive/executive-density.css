@@ -1,0 +1,257 @@
+.ex {
+  --ex-type-tag: 0.625rem;
+  --ex-type-meta: 0.6875rem;
+  --ex-type-label: 0.75rem;
+  --ex-type-body: 0.8125rem;
+  --ex-type-person: 0.875rem;
+  --ex-type-section: 1rem;
+  --ex-type-modal: 1.25rem;
+  --ex-type-display: 1.5rem;
+  --ex-page-space: 1.5rem;
+  --ex-section-space: 1.25rem;
+  --ex-card-space: 1rem;
+  --ex-cell-block: 0.6875rem;
+  --ex-cell-inline: 0.875rem;
+  --ex-control-height: 2.25rem;
+  --ex-card-radius: 0.625rem;
+}
+
+@media screen {
+  .ex:is(.ex--board, .ex--reports) {
+    --ex-paper: #fff;
+    --ex-muted: #4e536d;
+    background: var(--ex-paper);
+    font-size: var(--ex-type-body);
+    line-height: 1.5;
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-main {
+    gap: var(--ex-section-space);
+    padding: var(--ex-page-space);
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-bar {
+    min-height: 0;
+    gap: 0.5rem 1rem;
+    padding: max(0.5rem, env(safe-area-inset-top)) var(--ex-page-space) 0.5rem;
+    color: var(--ex-ink);
+    background: var(--ex-surface);
+    box-shadow: 0 1px 0 var(--ex-line);
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-brand {
+    font-size: var(--ex-type-section);
+    font-weight: 700;
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-brand > :first-child {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-nav, .ex-dock) a {
+    min-height: var(--ex-control-height);
+    color: var(--ex-ink);
+    font-size: var(--ex-type-body);
+    font-weight: 500;
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-nav, .ex-dock) a:is(:hover, [aria-current="page"]) {
+    color: var(--ex-violet-deep);
+    background: var(--ex-wash);
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-button--bar {
+    border-color: var(--ex-line);
+    color: var(--ex-ink);
+    background: var(--ex-surface);
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-head h1 {
+    font-size: var(--ex-type-display);
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-head p {
+    font-size: var(--ex-type-body);
+  }
+
+  .ex[data-report-mode="summary"] .ex-head {
+    min-height: 0;
+  }
+
+  .ex[data-report-mode="summary"] .ex-head > div:first-child::before {
+    font-size: var(--ex-type-meta);
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-drawer__head h2 {
+    font-size: var(--ex-type-modal);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-h3, .ex-day-title, .ex-dashboard-panel h2, .ex-contributions h3, .ex-extras summary) {
+    font-size: var(--ex-type-section);
+    font-weight: 600;
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-button, .ex-link, .ex-reference-reset, .ex-tabs button, .ex-segmented button, .ex-chips button) {
+    min-height: var(--ex-control-height);
+    font-size: var(--ex-type-label);
+    font-weight: 500;
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-icon, .ex-report-page-number) {
+    width: var(--ex-control-height);
+    height: var(--ex-control-height);
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-input, .ex-toolbar .ex-input, .ex-multi__search input) {
+    min-height: var(--ex-control-height);
+    font-size: var(--ex-type-body);
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-field label, .ex-field > span, .ex-figure dt) {
+    font-size: var(--ex-type-label);
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-figure, .ex-dashboard-panel, .ex-filters) {
+    padding: var(--ex-card-space);
+    border-radius: var(--ex-card-radius);
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-figure {
+    min-height: 5.375rem;
+    align-content: center;
+  }
+
+  .ex .ex-figure dt {
+    line-height: 1.25;
+  }
+
+  .ex .ex-figure .ex-figure__note {
+    line-height: 1.2;
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-figure dd:not(.ex-figure__note) {
+    font-size: var(--ex-type-display);
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-figure__icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.625rem;
+  }
+
+  .ex .ex-figure__icon svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-board, .ex-report-table-wrap, .ex-groups, .ex-records) {
+    border-radius: var(--ex-card-radius);
+  }
+
+  .ex:is(.ex--board, .ex--reports) thead th {
+    font-size: var(--ex-type-label);
+    font-weight: 600;
+  }
+
+  .ex:is(.ex--board, .ex--reports) tbody td {
+    font-size: var(--ex-type-body);
+    line-height: 1.5;
+  }
+
+  .ex :is(.ex-day-table, .ex-reference-table) :is(th, td) {
+    padding: var(--ex-cell-block) var(--ex-cell-inline);
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-board__who button, .ex-report-person-name, .ex-contributor h4, .ex-contributor h4 button) {
+    font-size: var(--ex-type-person);
+    font-weight: 600;
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-project-heading strong, .ex-day-project, .ex-dashboard-project, .ex-person-summary th[scope="row"] strong, .ex-groups th[scope="row"] button) {
+    font-size: var(--ex-type-body);
+    font-weight: 600;
+  }
+
+  .ex :is(.ex-board__focus p, .ex-employee-reports tbody td:nth-child(2) > small, .ex-project li > p, .ex-day-table tbody td:nth-child(3)) {
+    font-size: var(--ex-type-body);
+    font-weight: 400;
+    line-height: 1.5;
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-tag, .ex-report-status) {
+    font-size: var(--ex-type-meta);
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-org-context {
+    padding: 0.0625rem 0.3125rem;
+    font-size: var(--ex-type-tag);
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  .ex:is(.ex--board, .ex--reports) :is(.ex-muted, .ex-figure .ex-figure__note, .ex-drawer__head > div:not(.ex-drawer__dates) > p, .ex-contribution-meta, .ex-project-time, .ex-project summary, .ex-report-person small, .ex-report-pagination p, .ex-recent-entry small) {
+    font-size: var(--ex-type-meta);
+  }
+
+  .ex .ex-drawer--daily .ex-drawer__dates p {
+    min-height: var(--ex-control-height);
+    padding: 0 var(--ex-cell-inline);
+    font-size: var(--ex-type-body);
+  }
+
+  .ex .ex-drawer__body {
+    gap: var(--ex-section-space);
+  }
+
+  .ex .ex-dashboard-panels {
+    gap: var(--ex-section-space);
+  }
+
+  .ex :is(.ex-time-chart dl, .ex-time-ring small, .ex-org-bar-row small) {
+    font-size: var(--ex-type-meta);
+  }
+
+  .ex .ex-time-ring strong {
+    font-size: var(--ex-type-section);
+    font-weight: 600;
+  }
+}
+
+@media screen and (min-width: 47.5rem) {
+  .ex.ex--board .ex-board :is(th, td),
+  .ex .ex-groups :is(th, td),
+  .ex .ex-daily :is(th, td) {
+    padding: var(--ex-cell-block) var(--ex-cell-inline);
+  }
+}
+
+@media screen and (max-width: 68.6875rem) {
+  .ex:is(.ex--board, .ex--reports) .ex-main {
+    --ex-page-space: 1rem;
+  }
+}
+
+@media screen and (max-width: 56.1875rem) {
+  .ex:is(.ex--board, .ex--reports) .ex-main {
+    padding-bottom: 5rem;
+  }
+}
+
+@media screen and (max-width: 33.75rem) {
+  .ex:is(.ex--board, .ex--reports) .ex-figure {
+    column-gap: 0.45rem;
+    padding: 0.75rem;
+  }
+
+  .ex:is(.ex--board, .ex--reports) .ex-figure__icon {
+    width: 1.875rem;
+    height: 1.875rem;
+  }
+}

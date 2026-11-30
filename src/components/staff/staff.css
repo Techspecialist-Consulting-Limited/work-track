@@ -1,0 +1,460 @@
+/*
+ * Shared staff controls: buttons, inputs, messages, the Project / Service list, files and task
+ * history. The page layouts, following the owner's designs, are in worklog.css.
+ */
+html:has(.ws) {
+  background-color: #f7f5ff;
+}
+
+.ws {
+  --ws-violet: #5a3df0;
+  --ws-violet-deep: #4a2fc4;
+  --ws-periwinkle: #c4b5ff;
+  --ws-paper: #f7f5ff;
+  --ws-surface: #fff;
+  --ws-wash: #f0edfd;
+  --ws-ink: #11172d;
+  --ws-muted: #555a78;
+  --ws-line: #e4e0f4;
+  --ws-edge: #cfc9e6;
+  --ws-danger: #a51d3f;
+  min-height: 100dvh;
+  background: var(--ws-paper);
+  color: var(--ws-ink);
+  font-family: var(--font-staff), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.ws :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--ws-violet);
+  outline-offset: 2px;
+}
+
+.ws-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ws-muted {
+  color: var(--ws-muted);
+  font-size: 0.8125rem;
+}
+
+/* ---------------- controls ---------------- */
+.ws-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--ws-line);
+  border-radius: 0.75rem;
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms ease-out;
+}
+
+.ws-button:hover:not(:disabled) {
+  border-color: #b9aef0;
+}
+
+.ws-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.ws-button:disabled,
+.ws-icon:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ws-button--primary {
+  border-color: var(--ws-violet);
+  background: var(--ws-violet);
+  color: #fff;
+}
+
+.ws-button--primary:hover:not(:disabled) {
+  border-color: var(--ws-violet-deep);
+  background: var(--ws-violet-deep);
+}
+
+.ws-button--danger {
+  border-color: var(--ws-danger);
+  background: var(--ws-danger);
+  color: #fff;
+}
+
+.ws-button--small {
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.ws-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.625rem;
+  background: transparent;
+  color: var(--ws-muted);
+  cursor: pointer;
+}
+
+.ws-icon:hover:not(:disabled) {
+  background: var(--ws-wash);
+  color: var(--ws-violet-deep);
+}
+
+.ws-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ws-violet-deep);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ws-label {
+  display: block;
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.ws-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ws-edge);
+  border-radius: 0.75rem;
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  font: inherit;
+}
+
+.ws-textarea {
+  min-height: 7.5rem;
+  padding-block: 0.625rem;
+  resize: vertical;
+}
+
+.ws-input::placeholder {
+  color: #656a8c;
+}
+
+.ws-input:disabled {
+  background: #f2f0f9;
+}
+
+.ws-input[aria-invalid="true"],
+.ws-select__trigger[data-invalid] {
+  border-color: var(--ws-danger);
+}
+
+/* ---------------- form ---------------- */
+
+.ws-break-edit label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ws-error {
+  margin: 0.25rem 0 0;
+  color: var(--ws-danger);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ws-warning,
+.ws-alert {
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid #e8cf93;
+  border-radius: 0.75rem;
+  background: #fdf4e0;
+  color: #5f3c00;
+  font-size: 0.875rem;
+}
+
+.ws-alert {
+  border-color: #f3bccb;
+  background: #fde8ed;
+  color: #7d1230;
+  font-weight: 600;
+}
+
+.ws-alert--ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  border-color: #e8cf93;
+  background: #fdf4e0;
+  color: #5f3c00;
+}
+
+.ws-alert--ask span {
+  flex: 1 1 14rem;
+}
+
+.ws-readonly {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px dashed var(--ws-edge);
+  border-radius: 0.75rem;
+}
+
+.ws-readonly small {
+  color: var(--ws-muted);
+}
+
+/* ---------------- project / service selector ---------------- */
+.ws-select {
+  position: relative;
+}
+
+.ws-select__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--ws-edge);
+  border-radius: 0.875rem;
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ws-select__trigger strong,
+.ws-select__trigger small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.ws-select__trigger small {
+  color: var(--ws-muted);
+}
+
+.ws-select__placeholder {
+  color: #656a8c;
+}
+
+.ws-select__shade {
+  display: none;
+}
+
+.ws-select__panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.375rem);
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 24rem;
+  border: 1px solid var(--ws-edge);
+  border-radius: 1rem;
+  background: var(--ws-surface);
+  box-shadow: 0 24px 50px -24px rgba(13, 10, 34, 0.45);
+  animation: ws-drop 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ws-select__search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+  border-bottom: 1px solid var(--ws-line);
+  color: var(--ws-muted);
+}
+
+.ws-select__search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--ws-ink);
+  font: inherit;
+}
+
+/* The panel already has a close button; a second cross beside it reads as the same control. */
+.ws-select__search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.ws-select__search:focus-within {
+  box-shadow: inset 0 -2px 0 var(--ws-violet);
+}
+
+.ws-select__search input:focus-visible {
+  outline: none;
+}
+
+.ws-select__heading {
+  margin: 0.25rem 0.625rem;
+  color: var(--ws-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ws-select__empty {
+  margin: 0;
+  padding: 0.625rem;
+  color: var(--ws-muted);
+  font-size: 0.875rem;
+}
+
+/* ---------------- files, break editing and task history ---------------- */
+
+.ws-break-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  color: var(--ws-ink);
+}
+
+.ws-break-edit .ws-input {
+  width: 8rem;
+}
+
+.ws-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-files a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--ws-wash);
+  color: var(--ws-violet-deep);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.ws-history {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.ws-history summary {
+  min-height: 2rem;
+  color: var(--ws-violet-deep);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ws-history dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+}
+
+.ws-history dt {
+  color: var(--ws-muted);
+}
+
+.ws-history dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ws-history h4 {
+  margin: 0.625rem 0 0.25rem;
+  font-size: 0.875rem;
+}
+
+.ws-history ul {
+  margin: 0;
+  padding-left: 1.125rem;
+}
+
+/* ---------------- messages and motion ---------------- */
+
+@keyframes ws-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------------- narrower screens ---------------- */
+
+@media (max-width: 719px) {
+  /* On a phone the list of choices rises from the bottom of the screen. */
+  .ws-select__shade {
+    display: block;
+    position: fixed;
+    z-index: 29;
+    inset: 0;
+    background: rgba(13, 10, 34, 0.45);
+  }
+
+  .ws-select__panel {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    max-height: 80dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 1.25rem 1.25rem 0 0;
+  }
+
+  .ws-input,
+  .ws-select__search input {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-select__panel {
+    animation: none;
+  }
+
+  .ws-button {
+    transition: none;
+  }
+}

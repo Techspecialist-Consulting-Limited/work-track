@@ -1,12 +1,17 @@
 import { Suspense } from "react";
+import type { Viewport } from "next";
+import Link from "next/link";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { invitations } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { hashInvitationToken, invitationStatus, INVITATION_ROLES } from "@/lib/worklog/invitations";
+import { AuthPending, AuthStatus } from "@/components/auth/AuthShell";
 import { InviteSignIn } from "./InviteSignIn";
 
-export const metadata = { title: "WorkTrack invitation" };
+export const metadata = { title: "Invitation" };
+
+export const viewport: Viewport = { themeColor: "#0d0a22", colorScheme: "dark" };
 
 async function loadInvite(token: string) {
   const hash = hashInvitationToken(token);
@@ -22,19 +27,20 @@ async function InviteContent({ token }: { token: string }) {
   if (!invite || status !== "pending" || !roleOk) {
     const message =
       status === "accepted"
-        ? "This invitation has already been used. Sign in with your usual role instead."
+        ? "This invitation has already been used. Sign in from the WorkTrack home page."
         : status === "revoked"
           ? "This invitation has been revoked. Ask your administrator for a new one."
           : status === "expired"
             ? "This invitation has expired. Ask your administrator for a new one."
             : "This invitation link is invalid.";
     return (
-      <main className="grid min-h-dvh place-items-center bg-[#F7F6FC] px-5">
-        <div className="w-full max-w-sm rounded-3xl border border-[#EAE8F2] bg-white p-6 text-center shadow-sm">
-          <h1 className="text-lg font-bold text-[#17172B]">Invitation unavailable</h1>
-          <p className="mt-2 text-sm leading-5 text-[#666783]">{message}</p>
-        </div>
-      </main>
+      <AuthStatus title="Invitation unavailable" body={message}>
+        <p className="wt-auth__body">
+          <Link href="/login" className="wt-ghost">
+            Go to sign in
+          </Link>
+        </p>
+      </AuthStatus>
     );
   }
 
@@ -43,13 +49,7 @@ async function InviteContent({ token }: { token: string }) {
 
 export default function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   return (
-    <Suspense
-      fallback={
-        <main className="grid min-h-dvh place-items-center bg-[#F7F6FC] text-[12px] text-[#737A96]">
-          Checking invitation…
-        </main>
-      }
-    >
+    <Suspense fallback={<AuthPending label="Checking invitation…" />}>
       <InviteParams params={params} />
     </Suspense>
   );

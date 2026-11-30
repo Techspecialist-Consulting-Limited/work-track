@@ -8,6 +8,7 @@
 import postgres from "postgres";
 import { gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
+import { requireSafeTarget } from "./safety/script-guard.mjs";
 
 const file = process.argv[2];
 if (!file || file.startsWith("--")) {
@@ -17,6 +18,9 @@ if (!file || file.startsWith("--")) {
 const apply = process.argv.includes("--apply");
 const ti = process.argv.indexOf("--tables");
 const only = ti === -1 ? null : new Set(process.argv[ti + 1].split(","));
+
+// The dry run also executes inserts (then rolls back), so it needs the same verification.
+await requireSafeTarget({ operation: "insert missing rows from a backup", level: "write" });
 
 const backup = JSON.parse(gunzipSync(readFileSync(file)).toString("utf8"));
 const sql = postgres(process.env.DATABASE_URL, { ssl: "require", max: 1, max_pipeline: 1 });

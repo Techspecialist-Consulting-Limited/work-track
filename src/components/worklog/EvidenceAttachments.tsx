@@ -58,7 +58,7 @@ interface EvidenceAttachmentsProps {
 }
 
 const ACTION_BUTTON =
-  "inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6C45F5] disabled:opacity-50";
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 text-[1em] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6C45F5] disabled:opacity-50";
 
 export function EvidenceAttachments({ items, onFiles, onRemove, onInvalid, disabled, onAddLink, linkActive }: EvidenceAttachmentsProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -89,7 +89,7 @@ export function EvidenceAttachments({ items, onFiles, onRemove, onInvalid, disab
         setDragOver(false);
         acceptFiles(event.dataTransfer.files);
       }}
-      className={`rounded-xl px-2 py-1.5 transition ${dragOver ? "bg-[#F5F1FF] ring-2 ring-[#6C45F5]/40" : ""}`}
+      className={`rounded-lg transition ${dragOver ? "bg-[#F5F1FF] ring-2 ring-[#6C45F5]/40" : ""}`}
     >
       <input
         ref={inputRef}
@@ -99,15 +99,16 @@ export function EvidenceAttachments({ items, onFiles, onRemove, onInvalid, disab
         accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.jpg,.jpeg,.png,.webp"
         onChange={(event) => acceptFiles(event.target.files)}
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-3" title="Documents or images up to 10 MB each. You can also drag files here.">
         <button
           type="button"
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
-          className={`${ACTION_BUTTON} border-[#D9D4EC] bg-white text-[#5A3ED0] hover:border-[#B8A8F8] hover:bg-[#FBFAFF]`}
+          className={`${ACTION_BUTTON} border-[#D9D4EC] bg-white text-[#12153D] hover:border-[#B8A8F8] hover:bg-[#FBFAFF]`}
         >
-          <Paperclip size={14} aria-hidden="true" />
-          Documents / Images
+          <Paperclip size={17} aria-hidden="true" />
+          Attach file
+          <span className="sr-only"> (documents or images up to 10 MB each)</span>
         </button>
         {onAddLink ? (
           <button
@@ -118,18 +119,14 @@ export function EvidenceAttachments({ items, onFiles, onRemove, onInvalid, disab
             className={`${ACTION_BUTTON} ${
               linkActive
                 ? "border-[#6C45F5] bg-[#F5F1FF] text-[#5A3ED0]"
-                : "border-[#D9D4EC] bg-white text-[#53506B] hover:border-[#B8A8F8] hover:bg-[#FBFAFF]"
+                : "border-[#D9D4EC] bg-white text-[#12153D] hover:border-[#B8A8F8] hover:bg-[#FBFAFF]"
             }`}
           >
-            <Link2 size={14} aria-hidden="true" />
+            <Link2 size={17} aria-hidden="true" />
             {linkActive ? "Hide link" : "Add link"}
           </button>
         ) : null}
       </div>
-      <p className="mt-1 text-[10px] text-[#9A97AD]">
-        Documents or images up to 10 MB each — or drag and drop files here.
-      </p>
-
       {items.length ? (
         <ul className="mt-1.5 space-y-1.5">
           {items.map((item) => (

@@ -9,7 +9,8 @@ import {
   deleteAttachmentObject,
   getStorageConfig,
 } from "@/lib/complaints/attachments";
-import { canManageComplaintsMembership } from "@/lib/complaints/server";
+import { requesterId } from "@/lib/complaints/access";
+import { isUuid } from "@/lib/admin/rules";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -19,6 +20,7 @@ export async function GET(request: Request, { params }: Params) {
     const membership = await getRequestMembership(request);
     if (!membership) return NextResponse.json({ ok: false, message: "Authentication required." }, { status: 401 });
     const { id } = await params;
+    if (!isUuid(id)) return NextResponse.json({ ok: false, message: "Attachment not found." }, { status: 404 });
 
     const [row] = await db
       .select({
@@ -31,9 +33,10 @@ export async function GET(request: Request, { params }: Params) {
       .limit(1);
 
     if (!row) return NextResponse.json({ ok: false, message: "Attachment not found." }, { status: 404 });
-    const canManage = await canManageComplaintsMembership(membership);
-    const isOwner = membership.role === "staff" && membership.employeeId === row.employeeId;
-    if (!canManage && !isOwner) {
+    const isOwner = requesterId(membership) === row.employeeId;
+    // A file that is not yet part of a message belongs only to whoever uploaded it.
+    const unsent = !row.att.messageId && row.att.uploadedByMembershipId !== membership.membershipId;
+    if ((!membership.isConfigAdmin && !isOwner) || unsent) {
       return NextResponse.json({ ok: false, message: "Attachment not found." }, { status: 404 });
     }
 
@@ -56,6 +59,7 @@ export async function DELETE(request: Request, { params }: Params) {
     const membership = await getRequestMembership(request);
     if (!membership) return NextResponse.json({ ok: false, message: "Authentication required." }, { status: 401 });
     const { id } = await params;
+    if (!isUuid(id)) return NextResponse.json({ ok: false, message: "Attachment not found." }, { status: 404 });
 
     const [row] = await db
       .select({ att: complaintMessageAttachments })

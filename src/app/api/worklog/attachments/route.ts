@@ -19,8 +19,9 @@ const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 async function requireUploader(request: Request) {
   const membership = await getRequestMembership(request);
   if (!membership) throw new AuthzError(401, "Authentication required.");
-  if (membership.role !== "staff" || !membership.employeeId) {
-    throw new AuthzError(403, "Only staff members can upload work evidence.");
+  // Everyone who records work may attach evidence to it, including HR with a staff record.
+  if (membership.role === "chairman" || !membership.employeeId) {
+    throw new AuthzError(403, "Only people who record work can upload evidence.");
   }
   return { ...membership, employeeId: membership.employeeId };
 }

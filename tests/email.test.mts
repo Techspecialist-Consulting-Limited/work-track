@@ -22,8 +22,12 @@ test("disabled mode reports off and skips delivery", () => {
   assert.ok(emailConfigProblem(cfg));
 });
 
+// Live sending exists only in the deployed production runtime.
+const PRODUCTION_RUNTIME = { NODE_ENV: "production", WORKTRACK_ENV: undefined, VERCEL_ENV: undefined };
+
 test("enabled without credentials reports a config problem", () => {
   setEnv({
+    ...PRODUCTION_RUNTIME,
     WORKTRACK_EMAIL_ENABLED: "true",
     WORKTRACK_EMAIL_MODE: "live",
     GRAPH_TENANT_ID: undefined,
@@ -54,7 +58,7 @@ test("test mode redirects recipient to the test mailbox", () => {
 });
 
 test("live mode keeps the intended recipient", () => {
-  setEnv({ WORKTRACK_EMAIL_ENABLED: "true", WORKTRACK_EMAIL_MODE: "live" });
+  setEnv({ ...PRODUCTION_RUNTIME, WORKTRACK_EMAIL_ENABLED: "true", WORKTRACK_EMAIL_MODE: "live" });
   const cfg = emailConfig();
   assert.equal(resolveRecipient(cfg, "employee@x.com"), "employee@x.com");
 });
@@ -64,17 +68,17 @@ test("email contains invite URL in both bodies and no raw token elsewhere", () =
     recipientEmail: "emp@x.com",
     recipientName: "Sam",
     roleLabel: "Staff",
-    workArrangementLabel: "Client-site",
     employerName: "TechSpecialist",
-    clientName: "BPP",
-    teamName: null,
+    departmentName: "Engineering",
+    clientNames: ["BPP", "Second <Client>"],
     inviteUrl: "https://wt.example.com/invite/SECRET-TOKEN",
     expiresAt: new Date("2026-12-01T00:00:00Z"),
   });
   assert.ok(html.includes("SECRET-TOKEN"));
   assert.ok(text.includes("SECRET-TOKEN"));
-  assert.ok(html.includes("Client-site"));
-  assert.ok(html.includes("BPP"));
+  assert.ok(html.includes("Engineering"));
+  assert.ok(html.includes("BPP, Second &lt;Client&gt;"));
+  assert.ok(!/arrangement|client-site/i.test(html + text));
   assert.ok(!html.includes("undefined"));
   assert.equal(invitationEmailSubject(), "You're invited to WorkTrack");
 });

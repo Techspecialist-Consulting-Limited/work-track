@@ -7,7 +7,7 @@ export const WORKLOG_RULES = {
   workEndHour: 17,
   maxBreakMinutesPerDay: 60,
   descriptionMinLength: 0,
-  descriptionMaxLength: 500,
+  descriptionMaxLength: 1000,
   taskTitleMaxLength: 120,
   subtaskTitleMaxLength: 120,
   progressUpdateMaxLength: 2000,

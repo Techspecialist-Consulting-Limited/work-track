@@ -4,6 +4,8 @@
  * secrets stay server-only. Sending is OFF unless explicitly enabled.
  */
 
+import { runtimeMode } from "../env/environment.mjs";
+
 export type EmailMode = "off" | "test" | "live";
 
 export interface EmailConfig {
@@ -20,7 +22,10 @@ export interface EmailConfig {
 export function emailConfig(): EmailConfig {
   const rawMode = (process.env.WORKTRACK_EMAIL_MODE ?? "").trim().toLowerCase();
   const enabled = process.env.WORKTRACK_EMAIL_ENABLED === "true";
-  const mode: EmailMode = !enabled ? "off" : rawMode === "test" ? "test" : "live";
+  const requested: EmailMode = !enabled ? "off" : rawMode === "test" ? "test" : "live";
+  // Only the deployed production runtime may email real recipients. Development,
+  // tests and previews can send to the test mailbox, or not at all.
+  const mode: EmailMode = requested === "live" && runtimeMode() !== "production" ? "off" : requested;
   return {
     enabled,
     mode,

@@ -45,6 +45,8 @@ export interface Organisation {
   id: string;
   name: string;
   kind: OrganisationKind;
+  /** TechSpecialist itself. */
+  isInternal?: boolean;
   description?: string;
   isActive: boolean;
   createdAt: string;
@@ -221,13 +223,33 @@ export interface WorkEntryRevision {
   previousWorkLocation: WorkLocation;
 }
 
+/**
+ * 'app': recorded with the unified form (organisation and project or service).
+ * 'legacy' and 'legacy_rebuilt': older records, which keep their task or client category.
+ */
+export type RecordSource = "app" | "legacy" | "legacy_rebuilt";
+
+/** What a person may report against: organisations with their available projects and services. */
+export interface ReportingOrganisation {
+  id: string;
+  name: string;
+  isInternal: boolean;
+  services: { id: string; name: string; serviceType: "project" | "service" }[];
+}
+
 export interface WorkEntry {
   id: EntryId;
   employeeId: EmployeeId;
-  /**
-   * In-house entries are task-linked. Client-site entries have no task —
-   * the database enforces exactly one of taskId or the client pair below.
-   */
+  recordSource?: RecordSource;
+  /** Set on unified entries, and on older records once they have been classified. */
+  organisationId?: string;
+  organisationName?: string;
+  isInternal?: boolean;
+  /** Only unified entries have a project or service. Names are kept even once archived. */
+  serviceId?: string;
+  serviceName?: string;
+  serviceType?: "project" | "service";
+  /** Older in-house entries are task-linked; older client entries have the category pair below. */
   taskId?: TaskId;
   /** Optional subtask within the task, when the work relates to one deliverable. */
   subtaskId?: SubtaskId;
@@ -238,6 +260,8 @@ export interface WorkEntry {
   startAt: string;
   endAt: string;
   workLocation: WorkLocation;
+  /** Chosen by staff; absent on older entries and on entries not yet given one. */
+  workStatus?: import("./work-status").WorkStatus;
   /** Minutes inside the 09:00–17:00 working window on a working day. */
   normalMinutes: number;
   /** Minutes outside the working window, or on a non-working day. */
@@ -304,4 +328,6 @@ export interface WorkLogDatabase {
   breaks: BreakEntry[];
   attachments: WorkEntryAttachment[];
   statusHistory: StatusHistoryEvent[];
+  /** The signed-in person's choices for new work. Absent in management views. */
+  reporting?: ReportingOrganisation[];
 }

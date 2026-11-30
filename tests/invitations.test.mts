@@ -12,12 +12,7 @@ import {
   validateInvitationAssignment,
 } from "../src/lib/worklog/invitations";
 
-const base = {
-  email: "Jane.Doe@Company.com",
-  role: "staff",
-  employerOrganisationId: "org-1",
-  workArrangement: "in_house",
-};
+const base = { email: "Jane.Doe@Company.com", role: "staff" };
 
 test("email normalisation and validation", () => {
   assert.equal(normalizeEmail("  Jane@X.com "), "jane@x.com");
@@ -32,22 +27,6 @@ test("invitation assignment validation", () => {
   assert.equal(validateInvitationAssignment({ ...base, email: "bad" }).ok, false);
   assert.equal(validateInvitationAssignment({ ...base, role: "chairman" }).ok, false);
   assert.equal(validateInvitationAssignment({ ...base, role: "admin" }).ok, false);
-  assert.equal(validateInvitationAssignment({ ...base, employerOrganisationId: "" }).ok, false);
-  assert.equal(validateInvitationAssignment({ ...base, workArrangement: "remote" }).ok, false);
-  // client_site requires a client
-  assert.equal(
-    validateInvitationAssignment({ ...base, workArrangement: "client_site" }).ok,
-    false
-  );
-  assert.deepEqual(
-    validateInvitationAssignment({ ...base, workArrangement: "client_site", clientOrganisationId: "c1" }),
-    { ok: true }
-  );
-  // in_house must not carry a client
-  assert.equal(
-    validateInvitationAssignment({ ...base, clientOrganisationId: "c1" }).ok,
-    false
-  );
 });
 
 test("token generation, hashing and round-trip encryption", () => {

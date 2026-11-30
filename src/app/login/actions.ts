@@ -1,25 +1,34 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { signIn } from "@/lib/auth/auth";
-import { LOGIN_ROLE_COOKIE, LOGIN_ROLE_MAX_AGE, type WorkTrackRole } from "@/lib/auth/authorize";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { signIn, signOut } from "@/lib/auth/auth";
+import { SIGN_IN_FLOW_COOKIES } from "@/lib/auth/cookies";
 
-const VALID_ROLES: WorkTrackRole[] = ["staff", "hr", "chairman"];
+export interface SignInState {
+  error: string | null;
+}
 
-/** Stores the requested role in a short-lived httpOnly cookie, then starts Microsoft sign-in. */
-export async function chooseRole(role: WorkTrackRole) {
-  if (!VALID_ROLES.includes(role)) {
-    throw new Error("Invalid role selection.");
-  }
+/**
+ * The single sign-in. Takes no input: nobody chooses a role before (or by)
+ * authenticating. Leftover invitation and workspace cookies are cleared so an
+ * earlier flow on this browser cannot steer this one.
+ */
+export async function startSignIn(): Promise<SignInState> {
   const store = await cookies();
-  store.set(LOGIN_ROLE_COOKIE, role, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: LOGIN_ROLE_MAX_AGE,
-  });
-  await signIn("microsoft-entra-id", { redirectTo: "/auth/complete" });
-  redirect("/login"); // unreachable — signIn throws a redirect
+  for (const name of SIGN_IN_FLOW_COOKIES) store.delete(name);
+  try {
+    await signIn("microsoft-entra-id", { redirectTo: "/auth/complete" });
+  } catch (error) {
+    // A successful start is a redirect to Microsoft, thrown by Next.js.
+    unstable_rethrow(error);
+    console.error("[auth] sign-in could not start", error);
+    return { error: "Couldn’t reach Microsoft sign-in. Check your connection and try again." };
+  }
+  redirect("/login"); // unreachable — signIn redirects
+}
+
+/** Ends the WorkTrack session and returns to the landing page. */
+export async function signOutToLanding(): Promise<void> {
+  await signOut({ redirectTo: "/login" });
 }

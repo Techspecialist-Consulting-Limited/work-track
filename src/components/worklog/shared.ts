@@ -1,7 +1,7 @@
 import { WORKTRACK_SCHEDULE, getZonedDateKey, getZonedDateParts, zonedDateTimeToDate } from "@/lib/worktrack/schedule-config";
 import { TASK_STATUSES, TASK_STATUS_LABELS } from "@/lib/worklog/config";
 import { dateKeyOf } from "@/lib/worklog/time";
-import type { BreakEntry, Task, TaskStatus, WorkEntry } from "@/lib/worklog/types";
+import type { Task, TaskStatus, WorkEntry } from "@/lib/worklog/types";
 
 export const NEW_TASK = "__new_task__";
 export const NEW_PROJECT_OPTION = "__new_project__";
@@ -30,8 +30,6 @@ export interface WorkSlot {
   start: string;
   end: string;
   label: string;
-  /** False only when the slot overlaps a break. Work entries can be repeated. */
-  available: boolean;
   /** True when at least one work entry already covers this slot. */
   recorded: boolean;
   current: boolean;
@@ -119,7 +117,7 @@ export function findOverlappingWorkEntriesForTimeInput(
   );
 }
 
-export function makeWorkSlots(dateKey: string, entries: WorkEntry[], breaks: BreakEntry[], now: Date): WorkSlot[] {
+export function makeWorkSlots(dateKey: string, entries: WorkEntry[], now: Date): WorkSlot[] {
   const [year, month, day] = dateParts(dateKey);
   const weekday = new Date(Date.UTC(year, month - 1, day, 12)).getUTCDay();
   const dayNumber = weekday === 0 ? 7 : weekday;
@@ -134,8 +132,6 @@ export function makeWorkSlots(dateKey: string, entries: WorkEntry[], breaks: Bre
   const nowParts = getZonedDateParts(now);
   const currentMinute = nowParts.hour * 60 + nowParts.minute;
   const dayEntries = entries.filter((entry) => dateKeyOf(entry.startAt) === dateKey);
-  const dayBreaks = breaks.filter((brk) => dateKeyOf(brk.startAt) === dateKey);
-  const nowMs = now.getTime();
 
   const slots: WorkSlot[] = [];
   for (let start = startOfDay; start + interval <= endOfDay; start += interval) {
@@ -145,17 +141,11 @@ export function makeWorkSlots(dateKey: string, entries: WorkEntry[], breaks: Bre
     const occupiedByEntry = dayEntries.some((entry) =>
       startAt < new Date(entry.endAt).getTime() && new Date(entry.startAt).getTime() < endAt
     );
-    const occupiedByBreak = dayBreaks.some((brk) => {
-      const breakEnd = brk.endAt ? new Date(brk.endAt).getTime() : nowMs;
-      const breakStart = new Date(brk.startAt).getTime();
-      return breakEnd > breakStart && startAt < breakEnd && breakStart < endAt;
-    });
     slots.push({
       key: `${start}-${end}`,
       start: `${String(Math.floor(start / 60)).padStart(2, "0")}:${String(start % 60).padStart(2, "0")}`,
       end: `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`,
       label: `${formatClock(dateKey, start).replace(/\s[AP]M$/, "")}–${formatClock(dateKey, end).replace(/\s[AP]M$/, "")}`,
-      available: !occupiedByBreak,
       recorded: occupiedByEntry,
       current: today && currentMinute >= start && currentMinute < end,
     });

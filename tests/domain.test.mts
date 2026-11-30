@@ -94,7 +94,8 @@ test("progress updates are required and length-limited", () => {
 test("existing entry validators still apply", () => {
   assert.equal(validateDescription("").ok, true);
   assert.equal(validateDescription("   ").ok, true);
-  assert.equal(validateDescription("x".repeat(501)).ok, false);
+  assert.equal(validateDescription("x".repeat(1000)).ok, true);
+  assert.equal(validateDescription("x".repeat(1001)).ok, false);
   assert.equal(validateDescription("Reviewed the change.").ok, true);
   assert.equal(validateEvidenceLink("https://example.com/proof").ok, true);
   assert.equal(validateEvidenceLink("javascript:alert(1)").ok, false);
@@ -146,39 +147,16 @@ test("breaks are excluded from productive work totals", () => {
   assert.equal(summary.breaks.length, 1);
 });
 
-test("work entries can share a time slot, but breaks still block it", () => {
-  const existing = entry("e1", "a", "2026-11-06T09:00:00+01:00", "2026-11-06T10:00:00+01:00", 60);
-  const workOnly = database({ tasks: [task("a", "ongoing")], entries: [existing] });
-  assert.equal(validateEntryTimes(workOnly, "emp-1", "2026-11-06T09:00:00+01:00", "2026-11-06T10:00:00+01:00").ok, true);
-
-  const breakRow: BreakEntry = {
-    id: "brk-overlap",
-    employeeId: "emp-1",
-    startAt: "2026-11-06T09:30:00+01:00",
-    endAt: "2026-11-06T09:45:00+01:00",
-    createdAt: "2026-11-06T09:30:00+01:00",
-  };
-  const withBreak = database({ entries: [existing], breaks: [breakRow] });
-  assert.equal(validateEntryTimes(withBreak, "emp-1", "2026-11-06T09:00:00+01:00", "2026-11-06T10:00:00+01:00").ok, false);
+test("work entries can share a time slot, and times are only checked for order", () => {
+  assert.equal(validateEntryTimes("2026-11-06T09:00:00+01:00", "2026-11-06T10:00:00+01:00").ok, true);
+  assert.equal(validateEntryTimes("2026-11-06T10:00:00+01:00", "2026-11-06T09:00:00+01:00").ok, false);
 });
 
-test("recorded work slots stay selectable while break slots remain blocked", () => {
+test("recorded work slots stay selectable", () => {
   const now = new Date("2026-11-06T09:30:00+01:00");
   const work = [entry("e1", "a", "2026-11-06T09:00:00+01:00", "2026-11-06T10:00:00+01:00", 60)];
-  const workSlots = makeWorkSlots("2026-11-06", work, [], now);
-  const nine = workSlots.find((slot) => slot.key === "540-600");
+  const nine = makeWorkSlots("2026-11-06", work, now).find((slot) => slot.key === "540-600");
   assert.equal(nine?.recorded, true);
-  assert.equal(nine?.available, true);
-
-  const breakRow: BreakEntry = {
-    id: "brk-slot",
-    employeeId: "emp-1",
-    startAt: "2026-11-06T09:30:00+01:00",
-    endAt: "2026-11-06T09:45:00+01:00",
-    createdAt: "2026-11-06T09:30:00+01:00",
-  };
-  const breakSlots = makeWorkSlots("2026-11-06", [], [breakRow], now);
-  assert.equal(breakSlots.find((slot) => slot.key === "540-600")?.available, false);
 });
 
 test("reused time slots are detected for the warning without blocking repeats", () => {

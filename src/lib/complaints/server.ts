@@ -1,33 +1,51 @@
 import "server-only";
 
-import { and, asc, desc, eq, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
+  departments,
   complaintMessageAttachments,
   complaintMessages,
   complaintStatusHistory,
   complaints,
   employees,
   organisations,
+  organisationServices,
 } from "@/lib/db/schema";
-import type {
-  ComplaintAttachment,
-  ComplaintEmployee,
-  ComplaintMessage,
-  ComplaintRecord,
-  ComplaintSenderType,
-  ComplaintStatus,
-  ComplaintStatusHistoryEntry,
+import { reportingProblem } from "@/lib/db/reporting-options";
+import { isUuid } from "@/lib/admin/rules";
+import type { SupportMode, SupportScope } from "./access";
+import {
+  COMPLAINT_STATUSES,
+  SUPPORT_LIMITS,
+  type ComplaintAttachment,
+  type ComplaintEmployee,
+  type ComplaintMessage,
+  type ComplaintRecord,
+  type ComplaintSenderType,
+  type ComplaintStatus,
+  type ComplaintStatusHistoryEntry,
 } from "./types";
 
 export type ComplaintActor = {
   membershipId: string;
-  role: "staff" | "hr" | "chairman";
-  isConfigAdmin: boolean;
   employeeId: string | null;
   name: string;
   roleLabel: string;
 };
+
+/** Who a message is from: their own name, labelled by the side they are acting on. */
+export function supportActor(
+  membership: { membershipId: string; employeeId: string | null; employee: { fullName: string } | null; user: { name?: string | null } },
+  mode: SupportMode
+): ComplaintActor {
+  return {
+    membershipId: membership.membershipId,
+    employeeId: membership.employeeId,
+    name: membership.employee?.fullName ?? membership.user.name ?? "WorkTrack user",
+    roleLabel: mode === "management" ? "Administrator" : "Staff",
+  };
+}
 
 function isImageMime(mime: string) {
   return mime.startsWith("image/");
@@ -38,15 +56,12 @@ function toIso(value: Date | string | null | undefined): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-function workArrangementLabel(value: string | null | undefined): ComplaintEmployee["workArrangement"] {
-  if (value === "client_site") return "Client site";
-  if (value === "hybrid") return "Hybrid";
-  return "In-house";
-}
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-async function nextReference(): Promise<string> {
-  // Derive next WT-#### from existing references; simple and sufficient for this app.
-  const rows = await db.select({ reference: complaints.reference }).from(complaints);
+/** The next WT-#### number. One request at a time takes it, so two can't claim the same one. */
+async function nextReference(tx: Transaction): Promise<string> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('worktrack:support-reference'))`);
+  const rows = await tx.select({ reference: complaints.reference }).from(complaints);
   let max = 0;
   for (const row of rows) {
     const m = /^WT-(\d+)$/.exec(row.reference.trim());
@@ -55,30 +70,42 @@ async function nextReference(): Promise<string> {
   return `WT-${String(max + 1).padStart(4, "0")}`;
 }
 
-export async function canManageComplaintsMembership(m: {
-  role: string;
-  isConfigAdmin: boolean;
-}) {
-  // Complaints are admin-only: HR and chairman have no access.
-  return m.isConfigAdmin;
+/** Why a subject and description can't be sent, or null when they can. */
+export function newRequestProblem(subject: string, description: string): string | null {
+  if (subject.trim().length < SUPPORT_LIMITS.subjectMin) return "Enter a subject.";
+  if (subject.trim().length > SUPPORT_LIMITS.subjectMax) return `Keep the subject under ${SUPPORT_LIMITS.subjectMax} characters.`;
+  if (description.trim().length < SUPPORT_LIMITS.descriptionMin) return `Describe what you need in at least ${SUPPORT_LIMITS.descriptionMin} characters.`;
+  if (description.trim().length > SUPPORT_LIMITS.messageMax) return `Keep the description under ${SUPPORT_LIMITS.messageMax} characters.`;
+  return null;
 }
 
 export async function createComplaintRecord(input: {
   employeeId: string;
   subject: string;
   description: string;
+  /** Optional: one of the projects or services this person can report against. */
+  serviceId?: string;
   attachmentIds?: string[];
   actor: ComplaintActor;
 }) {
   const subject = input.subject.trim();
   const description = input.description.trim();
-  if (subject.length < 3) return { ok: false as const, message: "Enter a subject." };
-  if (description.length < 10) return { ok: false as const, message: "Describe the issue in more detail." };
+  const problem = newRequestProblem(subject, description);
+  if (problem) return { ok: false as const, message: problem };
 
   const now = new Date();
-  const reference = await nextReference();
 
   return db.transaction(async (tx) => {
+    const serviceId = input.serviceId?.trim() || null;
+    if (serviceId) {
+      const service = isUuid(serviceId)
+        ? (await tx.select().from(organisationServices).where(eq(organisationServices.id, serviceId)).limit(1))[0]
+        : undefined;
+      if (!service || (await reportingProblem(tx, input.employeeId, service.organisationId, service.id))) {
+        return { ok: false as const, message: "Choose a project or service from the list, or leave it empty." };
+      }
+    }
+    const reference = await nextReference(tx);
     const [complaint] = await tx
       .insert(complaints)
       .values({
@@ -86,6 +113,7 @@ export async function createComplaintRecord(input: {
         employeeId: input.employeeId,
         subject,
         description,
+        serviceId,
         status: "new",
         submittedAt: now,
         lastMessageAt: now,
@@ -117,7 +145,8 @@ export async function createComplaintRecord(input: {
       changedAt: now,
     });
 
-    if (input.attachmentIds?.length) {
+    const attachmentIds = (input.attachmentIds ?? []).filter(isUuid);
+    if (attachmentIds.length) {
       await tx
         .update(complaintMessageAttachments)
         .set({ messageId: message.id, updatedAt: now })
@@ -125,7 +154,7 @@ export async function createComplaintRecord(input: {
           and(
             eq(complaintMessageAttachments.complaintId, complaint.id),
             isNull(complaintMessageAttachments.messageId),
-            inArray(complaintMessageAttachments.id, input.attachmentIds),
+            inArray(complaintMessageAttachments.id, attachmentIds),
             eq(complaintMessageAttachments.uploadedByMembershipId, input.actor.membershipId)
           )
         );
@@ -142,21 +171,14 @@ async function loadEmployeesMap(employeeIds: string[]) {
       id: employees.id,
       name: employees.fullName,
       employeeCode: employees.employeeCode,
-      department: employees.department,
-      workArrangement: employees.workArrangement,
-      employerOrganisationName: organisations.name,
+      jobTitle: employees.jobTitle,
+      previousDepartment: employees.department,
+      departmentName: departments.name,
+      active: employees.isActive,
     })
     .from(employees)
-    .leftJoin(organisations, eq(employees.employerOrganisationId, organisations.id))
+    .leftJoin(departments, eq(employees.departmentId, departments.id))
     .where(inArray(employees.id, employeeIds));
-
-  // client org lookup separately if needed
-  const clientRows = await db
-    .select({ id: employees.id, clientOrganisationName: organisations.name })
-    .from(employees)
-    .leftJoin(organisations, eq(employees.clientOrganisationId, organisations.id))
-    .where(inArray(employees.id, employeeIds));
-  const clientByEmp = new Map(clientRows.map((r) => [r.id, r.clientOrganisationName ?? null]));
 
   const map = new Map<string, ComplaintEmployee>();
   for (const r of rows) {
@@ -164,9 +186,9 @@ async function loadEmployeesMap(employeeIds: string[]) {
       id: r.id,
       name: r.name,
       employeeCode: r.employeeCode ?? r.id.slice(0, 8).toUpperCase(),
-      team: r.department || "Unassigned",
-      organisation: clientByEmp.get(r.id) || r.employerOrganisationName || "WorkTrack",
-      workArrangement: workArrangementLabel(r.workArrangement),
+      department: r.departmentName || r.previousDepartment || "",
+      jobTitle: r.jobTitle,
+      active: r.active,
     });
   }
   return map;
@@ -237,26 +259,41 @@ function mapHistory(row: {
   };
 }
 
-export async function getComplaintRecords(scope: { type: "management" } | { type: "staff"; employeeId: string }): Promise<ComplaintRecord[]> {
+/** Requests in a scope, newest activity first; one of them when an id is given. Withdrawn ones are hidden. */
+export async function getComplaintRecords(scope: SupportScope, id?: string): Promise<ComplaintRecord[]> {
   const rows = await db
     .select()
     .from(complaints)
     .where(
-      scope.type === "staff"
-        ? and(eq(complaints.employeeId, scope.employeeId), isNull(complaints.withdrawnAt))
-        : isNull(complaints.withdrawnAt)
+      and(
+        isNull(complaints.withdrawnAt),
+        scope.type === "staff" ? eq(complaints.employeeId, scope.employeeId) : undefined,
+        id ? eq(complaints.id, id) : undefined
+      )
     )
     .orderBy(desc(complaints.lastMessageAt));
 
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
   const empMap = await loadEmployeesMap([...new Set(rows.map((r) => r.employeeId))]);
+  const serviceIds = [...new Set(rows.flatMap((r) => r.serviceId ?? []))];
+  const services = new Map(
+    (serviceIds.length
+      ? await db
+          .select({ id: organisationServices.id, name: organisationServices.name, organisationName: organisations.name })
+          .from(organisationServices)
+          .innerJoin(organisations, eq(organisationServices.organisationId, organisations.id))
+          .where(inArray(organisationServices.id, serviceIds))
+      : []
+    ).map(({ id: serviceId, ...names }) => [serviceId, names])
+  );
 
   const msgRows = await db
     .select()
     .from(complaintMessages)
     .where(inArray(complaintMessages.complaintId, ids))
-    .orderBy(asc(complaintMessages.createdAt));
+    // A reply and the status change it causes are saved at the same instant: the reply comes first.
+    .orderBy(asc(complaintMessages.createdAt), asc(sql`${complaintMessages.senderType} = 'system'`));
   const histRows = await db
     .select()
     .from(complaintStatusHistory)
@@ -294,12 +331,13 @@ export async function getComplaintRecords(scope: { type: "management" } | { type
       id: r.employeeId,
       name: "Employee",
       employeeCode: r.employeeId.slice(0, 8).toUpperCase(),
-      team: "—",
-      organisation: "—",
-      workArrangement: "In-house",
+      department: "",
+      jobTitle: "",
+      active: false,
     },
     subject: r.subject,
     description: r.description,
+    relatedService: r.serviceId ? services.get(r.serviceId) : undefined,
     submittedAt: toIso(r.submittedAt),
     lastMessageAt: toIso(r.lastMessageAt),
     status: r.status as ComplaintStatus,
@@ -311,7 +349,24 @@ export async function getComplaintRecords(scope: { type: "management" } | { type
   }));
 }
 
+/** How many requests have something this side has not read. */
+export async function countUnread(scope: SupportScope): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(complaints)
+    .where(
+      and(
+        isNull(complaints.withdrawnAt),
+        scope.type === "staff"
+          ? and(eq(complaints.employeeId, scope.employeeId), eq(complaints.unreadByStaff, true))
+          : eq(complaints.unreadByManagement, true)
+      )
+    );
+  return row?.n ?? 0;
+}
+
 export async function getComplaintById(id: string) {
+  if (!isUuid(id)) return null;
   const [row] = await db
     .select()
     .from(complaints)
@@ -334,21 +389,38 @@ export async function markComplaintRead(id: string, by: "management" | "staff") 
 export async function addComplaintReply(input: {
   complaintId: string;
   actor: ComplaintActor;
-  senderType: "management" | "staff";
+  senderType: SupportMode;
   body: string;
   attachmentIds?: string[];
   requestInfo?: boolean;
 }) {
   const body = input.body.trim();
-  if (!body && !(input.attachmentIds?.length)) {
-    return { ok: false as const, message: "Write a message or attach a file." };
+  if (body.length > SUPPORT_LIMITS.messageMax) {
+    return { ok: false as const, message: `Keep the message under ${SUPPORT_LIMITS.messageMax} characters.` };
   }
+  const wanted = (input.attachmentIds ?? []).filter(isUuid);
   const now = new Date();
-  const messageBody = body || "Shared attachments.";
 
   return db.transaction(async (tx) => {
     const [complaint] = await tx.select().from(complaints).where(eq(complaints.id, input.complaintId)).limit(1);
-    if (!complaint) return { ok: false as const, message: "Complaint not found." };
+    if (!complaint) return { ok: false as const, message: "Request not found." };
+
+    // Only the sender's own uploads for this request that are not yet part of a message.
+    const files = wanted.length
+      ? await tx
+          .select({ id: complaintMessageAttachments.id })
+          .from(complaintMessageAttachments)
+          .where(
+            and(
+              eq(complaintMessageAttachments.complaintId, complaint.id),
+              isNull(complaintMessageAttachments.messageId),
+              inArray(complaintMessageAttachments.id, wanted),
+              eq(complaintMessageAttachments.uploadedByMembershipId, input.actor.membershipId)
+            )
+          )
+      : [];
+    if (!body && !files.length) return { ok: false as const, message: "Write a message or attach a file." };
+    const messageBody = body || "Shared attachments.";
 
     const [insertedMessage] = await tx
       .insert(complaintMessages)
@@ -363,18 +435,11 @@ export async function addComplaintReply(input: {
       })
       .returning({ id: complaintMessages.id });
 
-    if (input.attachmentIds?.length) {
+    if (files.length) {
       await tx
         .update(complaintMessageAttachments)
         .set({ messageId: insertedMessage.id, updatedAt: now })
-        .where(
-          and(
-            eq(complaintMessageAttachments.complaintId, complaint.id),
-            isNull(complaintMessageAttachments.messageId),
-            inArray(complaintMessageAttachments.id, input.attachmentIds),
-            eq(complaintMessageAttachments.uploadedByMembershipId, input.actor.membershipId)
-          )
-        );
+        .where(inArray(complaintMessageAttachments.id, files.map((file) => file.id)));
     }
 
     let status = complaint.status as ComplaintStatus;
@@ -406,7 +471,7 @@ export async function addComplaintReply(input: {
         changedByMembershipId: input.actor.membershipId,
         changedByName: input.actor.name,
         changedByRole: input.actor.roleLabel,
-        note: "Management replied.",
+        note: "Administrator replied.",
         changedAt: now,
       });
       await tx.insert(complaintMessages).values({
@@ -462,13 +527,17 @@ export async function setComplaintStatus(input: {
   actorSide?: "staff" | "management";
 }) {
   const now = new Date();
+  if (!COMPLAINT_STATUSES.includes(input.toStatus)) return { ok: false as const, message: "Choose a valid status." };
   if (input.toStatus === "resolved" && !input.resolutionBody?.trim()) {
-    return { ok: false as const, message: "A resolution response is required before closing a complaint." };
+    return { ok: false as const, message: "Say how it was resolved before closing the request." };
+  }
+  if ((input.resolutionBody?.length ?? 0) > SUPPORT_LIMITS.messageMax) {
+    return { ok: false as const, message: `Keep the response under ${SUPPORT_LIMITS.messageMax} characters.` };
   }
 
   return db.transaction(async (tx) => {
     const [complaint] = await tx.select().from(complaints).where(eq(complaints.id, input.complaintId)).limit(1);
-    if (!complaint) return { ok: false as const, message: "Complaint not found." };
+    if (!complaint) return { ok: false as const, message: "Request not found." };
     if (complaint.status === input.toStatus) return { ok: true as const };
 
     if (input.resolutionBody?.trim()) {
@@ -535,16 +604,16 @@ export async function withdrawComplaint(input: {
       .from(complaints)
       .where(and(eq(complaints.id, input.complaintId), isNull(complaints.withdrawnAt)))
       .limit(1);
-    if (!complaint) return { ok: false as const, message: "Complaint not found." };
-    if (input.actor.role !== "staff" || complaint.employeeId !== input.actor.employeeId) {
-      return { ok: false as const, message: "Only the employee who raised this complaint can withdraw it." };
+    if (!complaint) return { ok: false as const, message: "Request not found." };
+    if (!input.actor.employeeId || complaint.employeeId !== input.actor.employeeId) {
+      return { ok: false as const, message: "Only the person who sent this request can withdraw it." };
     }
 
     await tx.insert(complaintMessages).values({
       complaintId: complaint.id,
       senderType: "system",
       senderName: "WorkTrack",
-      body: `Complaint withdrawn by ${input.actor.name}.`,
+      body: `Request withdrawn by ${input.actor.name}.`,
     });
     await tx
       .update(complaints)

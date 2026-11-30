@@ -33,7 +33,13 @@ jobs:
       - name: Run lint
         run: npm run lint
 
+      - name: Run tests
+        run: npm test
+
+      # No database credentials here: the build does not connect to a database, and
+      # pull request builds must never be able to reach production.
       - name: Build application
         run: npm run build
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Check the build has no development sign-in
+        run: node scripts/safety/check-build.mjs

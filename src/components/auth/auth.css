@@ -1,0 +1,547 @@
+/*
+ * Signed-out experience: landing page, invitation and sign-in states.
+ * Night #0d0a22 · brand violet #7257ff · periwinkle #c4b5ff · paper #f7f5ff.
+ * The signature is a daybreak horizon. Only transform and opacity animate.
+ */
+
+/* Not while the page is only kept, hidden, behind an app screen. */
+html:has(.wt-auth:not([style*="display: none"])) {
+  background-color: #0d0a22;
+}
+
+.wt-auth {
+  --wt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --wt-horizon-rise: clamp(4.5rem, 19dvh, 13rem);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  overflow: clip;
+  background: linear-gradient(180deg, #0d0a22 0%, #100b2c 55%, #170f45 100%);
+  color: #f7f5ff;
+  font-family: var(--font-auth), ui-sans-serif, system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+.wt-auth ::selection {
+  background: rgba(196, 181, 255, 0.35);
+  color: #fff;
+}
+
+/* ---------------- background ---------------- */
+
+.wt-auth__sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.wt-auth__aurora {
+  position: absolute;
+  width: 90vmax;
+  height: 90vmax;
+  border-radius: 50%;
+  will-change: transform;
+}
+
+.wt-auth__aurora--violet {
+  top: -52vmax;
+  left: -30vmax;
+  background: radial-gradient(closest-side, rgba(114, 87, 255, 0.34), rgba(114, 87, 255, 0) 100%);
+  animation: wt-drift-violet 26s ease-in-out infinite alternate;
+}
+
+.wt-auth__aurora--blue {
+  top: -30vmax;
+  right: -48vmax;
+  background: radial-gradient(closest-side, rgba(71, 118, 255, 0.24), rgba(71, 118, 255, 0) 100%);
+  animation: wt-drift-blue 34s ease-in-out infinite alternate;
+}
+
+/* Rises once on arrival; the horizon and its light move together. */
+.wt-auth__day {
+  position: absolute;
+  inset: 0;
+  animation: wt-daybreak 1600ms var(--wt-ease) both;
+}
+
+.wt-auth__sun {
+  position: absolute;
+  left: 50%;
+  top: calc(100% - var(--wt-horizon-rise));
+  width: max(72vw, 34rem);
+  height: calc(var(--wt-horizon-rise) * 2);
+  translate: -50% -50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(233, 208, 255, 0.55),
+    rgba(154, 131, 255, 0.32) 42%,
+    rgba(114, 87, 255, 0) 100%
+  );
+  animation: wt-breathe 9s ease-in-out infinite;
+}
+
+.wt-auth__horizon {
+  position: absolute;
+  left: 50%;
+  top: calc(100% - var(--wt-horizon-rise));
+  width: max(165vw, 60rem);
+  aspect-ratio: 1;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 0%, #2c1b7a 0%, #180f4a 9%, #0d0a22 26%);
+  box-shadow:
+    0 -1px 0 rgba(233, 218, 255, 0.85),
+    0 -8px 28px rgba(167, 148, 255, 0.6),
+    0 -28px 110px rgba(114, 87, 255, 0.55),
+    inset 0 2px 24px rgba(196, 181, 255, 0.55);
+}
+
+/* ---------------- frame ---------------- */
+
+.wt-auth__header {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: max(1.25rem, env(safe-area-inset-top)) clamp(1.25rem, 4vw, 2.75rem) 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* The signed-in person's profile. Its window keeps the application's light look. */
+.wt-auth__account {
+  display: flex;
+  margin-left: auto;
+  color-scheme: light;
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-align: left;
+}
+
+.wt-auth__account > button {
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 0.875rem;
+}
+
+.wt-auth__account > button:focus-visible {
+  outline: 3px solid #c4b5ff;
+  outline-offset: 3px;
+}
+
+.wt-auth__stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.25rem calc(var(--wt-horizon-rise) * 0.9);
+  text-align: center;
+}
+
+/* ---------------- landing hero ---------------- */
+
+.wt-auth__eyebrow {
+  margin: 0;
+  color: #c4b5ff;
+  font-size: clamp(1rem, 1.5vw, 1.1875rem);
+  font-weight: 500;
+}
+
+.wt-auth__headline {
+  max-width: 13.5ch;
+  margin: clamp(0.75rem, 2dvh, 1.25rem) 0 0;
+  font-size: clamp(2.75rem, min(10vw, 15dvh), 7.25rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.038em;
+  word-spacing: 0.06em;
+  text-wrap: balance;
+}
+
+.wt-auth__support {
+  max-width: 34ch;
+  margin: clamp(1rem, 3dvh, 1.75rem) 0 0;
+  color: #cbc5e8;
+  font-size: clamp(1.0625rem, 2vw, 1.375rem);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.wt-auth__action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  margin-top: clamp(1.75rem, 5dvh, 2.75rem);
+}
+
+/* ---------------- controls ---------------- */
+
+.wt-cta,
+.wt-ghost {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  border-radius: 0.875rem;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform 220ms var(--wt-ease);
+}
+
+.wt-cta {
+  min-width: min(100%, 17rem);
+  min-height: 3.5rem;
+  padding: 0 2rem;
+  border: 0;
+  background: #fff;
+  color: #170f45;
+  font-size: 1.0625rem;
+}
+
+/* The glow is pre-painted and only its opacity changes. */
+.wt-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 6px rgba(167, 148, 255, 0.2),
+    0 18px 55px rgba(114, 87, 255, 0.85);
+  opacity: 0.4;
+  transition: opacity 220ms ease;
+}
+
+.wt-cta:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.wt-cta:hover:not(:disabled)::after,
+.wt-cta:focus-visible::after {
+  opacity: 1;
+}
+
+.wt-ghost {
+  min-height: 3rem;
+  padding: 0 1.5rem;
+  border: 1px solid rgba(196, 181, 255, 0.32);
+  background: rgba(23, 15, 69, 0.72);
+  color: #f7f5ff;
+  font-size: 0.9375rem;
+}
+
+.wt-ghost:hover:not(:disabled) {
+  background: rgba(54, 38, 128, 0.82);
+}
+
+.wt-cta:active:not(:disabled),
+.wt-ghost:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.wt-cta:disabled,
+.wt-ghost:disabled {
+  cursor: progress;
+}
+
+.wt-cta:focus-visible,
+.wt-ghost:focus-visible {
+  outline: 3px solid #c4b5ff;
+  outline-offset: 4px;
+}
+
+.wt-alert {
+  /* Sits above the button's glow. */
+  position: relative;
+  z-index: 1;
+  max-width: 26rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid rgba(255, 140, 165, 0.5);
+  border-radius: 0.75rem;
+  background: rgba(86, 18, 52, 0.85);
+  color: #ffe0e7;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.wt-spinner {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: wt-spin 700ms linear infinite;
+}
+
+/* ---------------- status screens ---------------- */
+
+.wt-auth__status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 34rem;
+}
+
+.wt-auth__title {
+  margin: 0;
+  font-size: clamp(1.875rem, 5vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.wt-auth__body {
+  max-width: 46ch;
+  margin: 1rem 0 0;
+  color: #cbc5e8;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.wt-auth__body strong {
+  color: #fff;
+}
+
+.wt-auth__status > form,
+.wt-auth__status > .wt-alert {
+  margin-top: 1.75rem;
+}
+
+.wt-auth__choices {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 24rem;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wt-choice {
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  padding-block: 0.875rem;
+}
+
+.wt-choice small {
+  color: #cbc5e8;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.wt-auth__pending {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  color: #cbc5e8;
+  font-size: 1.0625rem;
+}
+
+/* ---------------- first-time setup ---------------- */
+
+.wt-form {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  max-width: 22rem;
+  margin-top: 1.75rem;
+  text-align: left;
+}
+
+.wt-form label {
+  display: grid;
+  gap: 0.375rem;
+  color: #cbc5e8;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.wt-form input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0 0.875rem;
+  border: 1px solid rgba(196, 181, 255, 0.45);
+  border-radius: 0.75rem;
+  background: rgba(23, 15, 69, 0.85);
+  color: #f7f5ff;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.wt-form input::placeholder {
+  color: #a39cca;
+}
+
+.wt-form input[readonly] {
+  border-style: dashed;
+  color: #cbc5e8;
+}
+
+.wt-form input:focus-visible {
+  outline: 3px solid #c4b5ff;
+  outline-offset: 2px;
+}
+
+.wt-form .wt-cta {
+  margin-top: 0.5rem;
+}
+
+/* ---------------- development accounts ---------------- */
+
+.wt-auth__dev {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  margin-top: 1.5rem;
+}
+
+.wt-auth__dev p {
+  margin: 0;
+  color: #cbc5e8;
+  font-size: 0.875rem;
+}
+
+.wt-auth__dev-accounts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+/* ---------------- motion ---------------- */
+
+.wt-rise {
+  animation: wt-rise 900ms var(--wt-ease) both;
+  animation-delay: var(--wt-delay, 0ms);
+}
+
+@keyframes wt-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes wt-daybreak {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--wt-horizon-rise) * 0.6));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes wt-breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes wt-drift-violet {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(16vmax, 9vmax, 0) scale(1.12);
+  }
+}
+
+@keyframes wt-drift-blue {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.08);
+  }
+  to {
+    transform: translate3d(-14vmax, 12vmax, 0) scale(0.94);
+  }
+}
+
+@keyframes wt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Short viewports keep the horizon low so it stays clear of the content. */
+@media (max-height: 560px) {
+  .wt-auth {
+    --wt-horizon-rise: 3rem;
+  }
+
+  .wt-auth__stage {
+    padding-block: 1.25rem 3.5rem;
+  }
+}
+
+/* Phones held sideways: tighten the stack so sign-in is visible at once. */
+@media (max-height: 400px) {
+  .wt-auth__stage {
+    padding-block: 0.5rem 2.5rem;
+  }
+
+  .wt-auth__headline {
+    max-width: none;
+    margin-top: 0.375rem;
+    font-size: 2.25rem;
+  }
+
+  .wt-auth__support {
+    max-width: none;
+    margin-top: 0.5rem;
+  }
+
+  .wt-auth__action {
+    margin-top: 1rem;
+  }
+
+  .wt-cta {
+    min-height: 3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wt-rise,
+  .wt-auth__day,
+  .wt-auth__sun,
+  .wt-auth__aurora {
+    animation: none;
+  }
+
+  .wt-cta:hover:not(:disabled),
+  .wt-cta:active:not(:disabled),
+  .wt-ghost:active:not(:disabled) {
+    transform: none;
+  }
+}

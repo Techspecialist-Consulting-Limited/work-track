@@ -12,7 +12,8 @@ import {
   uploadAttachmentObject,
   validateAttachmentFile,
 } from "@/lib/complaints/attachments";
-import { canManageComplaintsMembership, getComplaintById, reapPendingComplaintAttachments } from "@/lib/complaints/server";
+import { requesterId } from "@/lib/complaints/access";
+import { getComplaintById, reapPendingComplaintAttachments } from "@/lib/complaints/server";
 
 export async function POST(request: Request) {
   await connection();
@@ -27,12 +28,11 @@ export async function POST(request: Request) {
     if (!(file instanceof File)) return NextResponse.json({ ok: false, message: "No file provided." }, { status: 400 });
 
     const complaint = await getComplaintById(complaintId);
-    if (!complaint) return NextResponse.json({ ok: false, message: "Complaint not found." }, { status: 404 });
+    if (!complaint) return NextResponse.json({ ok: false, message: "Request not found." }, { status: 404 });
 
-    const canManage = await canManageComplaintsMembership(membership);
-    const isOwner = membership.role === "staff" && membership.employeeId === complaint.employeeId;
-    if (!canManage && !isOwner) {
-      return NextResponse.json({ ok: false, message: "Not allowed." }, { status: 403 });
+    const isOwner = requesterId(membership) === complaint.employeeId;
+    if (!membership.isConfigAdmin && !isOwner) {
+      return NextResponse.json({ ok: false, message: "Request not found." }, { status: 404 });
     }
 
     const config = getStorageConfig();

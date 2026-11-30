@@ -16,6 +16,7 @@ import "server-only";
  *   supabase storage create worktrack-evidence --public=false   (or dashboard)
  */
 
+import { appAccessProblems } from "../env/environment.mjs";
 import {
   isImageMime,
   sanitizeFileName,
@@ -45,6 +46,12 @@ export function getStorageConfig(): StorageConfig | null {
   const url = raw || undefined;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !serviceKey) return null;
+  // Outside production, storage is only usable on a verified non-production project.
+  const problems = appAccessProblems();
+  if (problems.length) {
+    console.warn(`[storage] disabled: ${problems.join(" ")}`);
+    return null;
+  }
   return { url, serviceKey };
 }
 

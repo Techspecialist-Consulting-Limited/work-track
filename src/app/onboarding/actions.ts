@@ -5,10 +5,7 @@ import { completeStaffOnboarding } from "@/lib/db/worklog-actions";
 
 /** Server action for the self-service staff onboarding form. */
 export async function completeStaffOnboardingAction(input: {
-  workArrangement: string;
-  clientOrganisationId?: string | null;
   jobTitle?: string;
-  department?: string;
 }): Promise<{ ok: true } | { ok: false; message: string }> {
   const session = await auth();
   const user = session?.user;
@@ -18,6 +15,6 @@ export async function completeStaffOnboardingAction(input: {
       tid: (user as { tid?: string } | undefined)?.tid,
       name: user?.name ?? null,
     },
-    input
+    { jobTitle: input.jobTitle }
   );
 }
